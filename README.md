@@ -12,8 +12,8 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 
 ## Current Project Stage
 
-- **Active Phase:** Phase 2 Foundation — Security Assurance Framework (`feat/security-assurance-framework` off `main` `00b46e8`)
-- **Repository Status:** Phase 0 (`M1`) ratified and Phase 1 (`M2`) merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8`); reusable Security Assurance Framework authored in `security/`.
+- **Active Phase:** Security Assurance Foundation complete; queued for Phase 2 — Knowledge & Intelligence Architecture
+- **Repository Status:** Phase 0 (`M1`) ratified and Phase 1 (`M2`) merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8`); reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`) established in `security/`.
 - **No external runtime packages or dependencies are installed inside the `SSCorps` repository.** (Certain developer plugins/CLIs such as `sellbird`, `astryx`, `21st-dev`, `hairline`, `hallmark`, and `unslop` exist only in the host workstation's user-global IDE plugin directory, outside `SSCorps`.)
 
 ---

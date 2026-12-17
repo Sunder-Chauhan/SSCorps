@@ -274,8 +274,8 @@ To eliminate silent failures and AI hallucinations, every critical deliverable m
 
 1. **Second-Agent Cross-Check:** A separate verifier agent—never the author—audits outputs against requirements, primary sources, file paths, schemas, calculations, and runtime tool output.
 2. **Evidence Binding:** Test passes, build checks, security scans, and legal citations must link to verifiable artifacts generated after the final edit.
-3. **7-Step Release Gate:** (1) Requirements trace, (2) Primary evidence check, (3) Functional/regression tests, (4) Engineering quality scan, (5) Independent CISO security check, (6) CLO compliance check, (7) CQO/Human final clearance.
-4. **Explicit Uncertainty:** What was not tested or verified must be reported explicitly as unverified.
+3. **7-Step Release Gate:** (1) Requirements trace, (2) Primary evidence check, (3) Functional/regression tests, (4) Engineering quality scan, (5) Independent CISO security check, (6) CLO compliance check, (7) CQO/Human final clearance (enforced under the [Release Assurance Standard](../security/RELEASE-ASSURANCE-STANDARD.md), `SSC-SEC-010`).
+4. **Explicit Uncertainty:** What was not tested or verified must be reported explicitly as `CANNOT_VERIFY` (unverified).
 
 ---
 

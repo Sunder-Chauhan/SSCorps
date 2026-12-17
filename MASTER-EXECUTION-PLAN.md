@@ -43,8 +43,8 @@ SSCorps must be:
 - **Deliverables:** [OPEN-SOURCE-RESEARCH-REPORT.md](research/OPEN-SOURCE-RESEARCH-REPORT.md), [LICENSE-AND-RISK-MATRIX.md](research/LICENSE-AND-RISK-MATRIX.md), and 7 category audit files under `research/audits/`.
 - **Exit Gate (`M2`):** Completed and merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8c9e65118c61da5840367bc5536d36eedc`); 32 repositories across all 7 categories audited with primary CVE/GHSA and source/SaaS/commercial license verification.
 
-### Security Assurance Foundation *(Active on Branch `feat/security-assurance-framework`)*
-- Build the reusable, stack-agnostic [SSCorps Security Assurance Framework](security/README.md) (`security/`) covering Governance, Threat Modeling, AppSec, Identity/Multi-Tenancy/RLS, AI-Agent Security, Data Privacy, Infrastructure/Deployment, Incident Response, Backup/DR, Release Assurance, standardized checklists, reusable templates, and risk-register schema.
+### Security Assurance Foundation
+- Build and maintain the reusable, stack-agnostic [SSCorps Security Assurance Framework](security/README.md) (`security/`) covering Governance, Threat Modeling, AppSec, Identity/Multi-Tenancy/RLS, AI-Agent Security, Data Privacy, Infrastructure/Deployment, Incident Response, Backup/DR, Release Assurance, standardized checklists, reusable templates, and risk-register schema.
 - Enforce `CONFIRMED` / `SUSPECTED` / `CANNOT_VERIFY` evidence rules, maker–reviewer–independent-verifier separation, and public-repo protection (keeping private `AUDIT.md` reports and live risks outside public repositories).
 
 ### Phase 2 — Knowledge & Intelligence Architecture *(Queued Next)*
@@ -62,10 +62,10 @@ SSCorps must be:
 - **Deliverable:** `TECHNICAL-ARCHITECTURE.md`.
 - **Exit Gate (`M3`):** Phase 2 + Phase 3 architecture specs approved.
 
-### Phase 4 — Detailed Security, Legal & Operational Runbooks
-- Author CISO threat models, Zero-Trust boundary specifications, Security Release Gates, Incident Response runbooks, and Disaster Recovery procedures.
+### Phase 4 — System-Specific Security, Legal & Operational Runbooks
+- Extending the reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`), author concrete implementation threat models, Zero-Trust boundary configurations, automated CI Security Release Gate pipelines, Incident Response playbooks, and Disaster Recovery runbooks for the Company OS runtime.
 - Author CLO licensing compliance procedures, privacy workflows (DPDP Act 2023, GDPR, CCPA), and outreach consent/anti-spam rules.
-- **Deliverable:** Operational Security, Privacy, Legal, and DR Runbooks.
+- **Deliverable:** Concrete System Security, Privacy, Legal, and DR Runbooks.
 
 ### Phase 5 — Core Repository Scaffolding & Adapter Setup
 - Establish full runtime, integration, skill, template, evaluation, and CLI folder structure in `SSCorps`.
@@ -98,7 +98,7 @@ SSCorps must be:
 | Milestone | Scope | Completion Condition |
 |---|---|---|
 | `M1` | Foundation & Governance | Constitution v1.1 + all 6 Phase 0 governance docs ratified and consistent |
-| `M2` | Open-Source Research | 10–15 primary repos deeply audited with REUSE/ADAPT/BUILD/REJECT + license review |
+| `M2` | Open-Source Research | 32 repositories across 7 categories deeply audited with REUSE/ADAPT/BUILD/REJECT + primary license/CVE verification (Merged via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)) |
 | `M3` | System Architecture | Knowledge, Memory/Recovery, Technical, and Security architectures documented |
 | `M4` | Repo & CI Foundation | Runtime/integration scaffolding, CI gates, and tool adapters established |
 | `M5` | Core Company OS MVP | Orchestration, delegation, persistent checkpoint recovery, and independent verifier working |

@@ -8,10 +8,11 @@
 
 ## 1. Intake & Scope
 - **Project / Target Repo:** `<name>` · **Environment:** `<Local / Preview / Staging / Prod>`
-- **Detected Stack:** `<Frontend, Backend, DB, Auth, Payments, AI, Hosting>`
+- **Detected Stack (From Code):** `<Frontend, Backend, DB, Auth, Payments, AI, Hosting>`
+- **Intake Clarifications (Asked Only If Indeterminable From Code):** `<Deploy stage, live Auth config, payment/webhook mode, external AI/SaaS processors, target jurisdictions>`
 - **Skipped Controls & Reason:** `<e.g., Mobile module NOT_APPLICABLE — web-only app>`
 - **Auditor (`AppSec`/`AISec`/`InfraSec`):** `<ID>` (Distinct from Maker)
-- **Audit Summary:** `<X CONFIRMED PASS · Y FAIL (Critical: _, High: _, Med: _, Low: _) · Z SUSPECTED · W CANNOT_VERIFY>`
+- **Audit Summary:** `<X CONFIRMED PASS · Y FAIL (Critical: _, High: _, Med: _, Low: _) · Z SUSPECTED · W CANNOT_VERIFY · N NOT_APPLICABLE>`
 
 ## 2. Control Findings Log
 

@@ -24,7 +24,7 @@
 3. **Threat Actors & Abuse Cases:** Model external unauthenticated attackers, authenticated malicious tenants (horizontal/vertical `IDOR`/`BOLA`), compromised third-party dependencies/MCP servers, abusive bots (cost/rate exhaustion), and indirect prompt-injection authors.
 4. **STRIDE + AI Attack-Path Analysis:** Trace concrete multi-step attack paths (e.g., *untrusted web page -> indirect prompt injection -> unvalidated SSRF tool -> cloud metadata `169.254.169.254` credential theft*).
 5. **Likelihood, Impact & Mitigations:** Rate inherent risk using [risk-register/README.md](risk-register/README.md) (`SSC-SEC-RISK-001`) and [risk-register/RISK-REGISTER-SCHEMA.md](risk-register/RISK-REGISTER-SCHEMA.md) (`SSC-SEC-RISK-002`), map concrete server/infrastructure mitigations, and verify each control maps to a testable check.
-6. **Residual Risk & Independent Review:** Record unresolved residual risk; submit to `CISO` independent reviewer (maker may not self-approve).
+6. **Residual Risk & Independent Review:** Record unresolved residual risk; submit to `CISO` independent reviewer (maker may not self-approve). Unresolved High/Critical blockers require Human CEO Formal Risk Acceptance (`RA-*`), whereas non-blocking Medium/Low deferrals follow `EXC-*` per [SECURITY-GOVERNANCE-STANDARD.md](SECURITY-GOVERNANCE-STANDARD.md) (`SSC-SEC-001` §1.4).
 
 ---
 

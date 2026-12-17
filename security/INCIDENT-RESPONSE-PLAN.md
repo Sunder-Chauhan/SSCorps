@@ -22,10 +22,11 @@
 ## 2. Eight-Phase Incident Response Lifecycle
 
 1. **Detection & Reporting:** Triggered by OTel/SIEM alerts, `gitleaks`/`trivy` alerts, Command Center anomalies, customer reports, or external security contact (`security.txt` / security email).
-2. **Triage & Evidence Preservation:** Assign Incident Commander (`CISO`), freeze affected logs/snapshots/containers in immutable read-only storage **before** wiping environments, and record UTC timelines in [INCIDENT-REPORT-TEMPLATE.md](templates/INCIDENT-REPORT-TEMPLATE.md).
+2. **Triage & Evidence Preservation:** Assign Incident Commander (`CISO`), establish **out-of-band responder communication** outside potentially compromised cloud/Git workspaces, freeze affected logs/snapshots/containers in immutable read-only storage **before** wiping environments, and record UTC timelines in [INCIDENT-REPORT-TEMPLATE.md](templates/INCIDENT-REPORT-TEMPLATE.md).
 3. **Containment:**
    - **Immediate Human/CISO Controls:** Trigger Command Center emergency pause/kill on compromised AI agents or integrations, revoke leaked keys/sessions immediately, isolate compromised pods/nodes, and block abusive IPs/routes.
    - *Key Leak Protocol:* List every service/app sharing a compromised key -> revoke/regenerate -> update vaults -> redeploy -> audit billing & access logs.
+   - *CI / Source-Repo Compromise Playbook:* Pause affected CI runners, revoke `GITHUB_TOKEN`/OIDC cloud trust/deploy keys, audit recent commits/tags/branch rules, and verify clean build artifacts before re-enabling deploys.
 4. **Investigation & Root-Cause Analysis:** Determine initial access vector, blast radius (which tenants, records, or commits were exposed), and exact timeline (`CONFIRMED` vs `SUSPECTED`).
 5. **Eradication:** Patch root vulnerability, purge malicious persistence/poisoned AI memory entries, rotate all potentially exposed credentials, and re-scan dependencies (`trivy`/`semgrep`/`gitleaks`).
 6. **Recovery:** Restore clean services/data from verified backups (`SSC-SEC-009`), validate via independent `CISO` + `CQO` checks, and monitor heightened telemetry.

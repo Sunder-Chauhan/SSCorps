@@ -1,30 +1,41 @@
 # SSCorps — Security Assurance Framework Validation Report
 
 **Document ID:** SSC-SEC-VAL-001  
-**Version:** 1.0  
+**Version:** 1.1  
 **Validation Date:** 2026-12-17  
 **Branch:** `feat/security-assurance-framework` (Base: `main` at `00b46e8`)  
-**Validator Stance:** Pre-Merge Technical & Governance Verification (Human CEO / Independent PR Review Pending)  
+**Validator Stance:** Maker Post-Remediation Technical & Syntax Self-Check (**Independent `CQO`/`CISO`/Human CEO Approval `PENDING`** — external verification required prior to merge)  
 
 ---
 
-## 1. Validation Checks & Observed Results
+## 1. Automated & Static Self-Checks (Maker Post-Remediation)
 
 | Check | Scope & Method | Observed Result | Classification |
 |---|---|---|---|
-| **1. Markdown Relative Link Integrity** | Regex scan + `Test-Path` across all `.md` files in `SSCorps` | `117`+ relative links checked; **`0` broken links** | `CONFIRMED` |
-| **2. Document ID Uniqueness** | Parsed `**Document ID:**` header across all Markdown files | `38` unique IDs (`SSC-GOV-*`, `SSC-ORG-*`, `SSC-HR-*`, `SSC-PLAN-*`, `SSC-RES-*`, `SSC-SEC-*`); **`0` duplicates** | `CONFIRMED` |
-| **3. Cross-Reference Resolution** | Verified all `SSC-*` ID citations resolve to existing Document IDs | **`0` unknown/unresolved ID references** | `CONFIRMED` |
-| **4. Checklist 7-Column Schema** | Verified all 4 checklist files include `Control ID`, `Requirement`, `Expected Evidence`, `Severity`, `Reviewer`, `Verification Method`, `Applicability` | `80` structured controls (`31` Universal + `11` AI/Agent + `20` Stack-Conditional + `18` Human Protocol); **`0` malformed rows** | `CONFIRMED` |
-| **5. Phase 0 Governance & Independence Alignment** | Cross-checked `CONSTITUTION.md`, `AUTHORITY-MATRIX.md`, `GOVERNANCE-POLICIES.md`, `DEPARTMENT-CHARTER.md` against `SSC-SEC-001` & `010` | `CISO`, `CLO`, `CQO` independence, release veto, and Maker->Reviewer->Independent-Verifier->Human CEO chain preserved without duplication | `CONFIRMED` |
-| **6. Evidence Classification Consistency** | Checked `security/` and `company/GOVERNANCE-POLICIES.md` Policy 2.2 | Standardized exclusively to `CONFIRMED`, `SUSPECTED`, and `CANNOT_VERIFY`; `0` legacy `UNVERIFIED` status tags | `CONFIRMED` |
-| **7. Secrets & Private Audit Protection** | Scanned repo for secret patterns (`sk-`, `ghp_`, `AKIA`, DB auth URIs), `.gitignore` rules, and private `AUDIT.md` presence | **`0` secret hits**, **`0` private `AUDIT.md` files** committed; `.gitignore` explicitly blocks `AUDIT.md`, `*.audit.md`, `*-AUDIT-PRIVATE.md`, `security/assessments/`, and `security/risk-register/*-private.*` | `CONFIRMED` |
-| **8. Phase 1 Housekeeping & Sellbird Investigation** | Verified `PR #1` (`00b46e8`) status across docs; inspected `SSCorps` dir vs `~/.gemini/config/plugins/sellbird` & `~/.local/bin/sellbird.exe` | Stale "pending review" Phase 1 statuses updated (`0` stale hits); discrepancy resolved (`sellbird.exe` + plugin reside strictly in host user profile, `0` packages inside `SSCorps`) | `CONFIRMED` |
-| **9. Branch Isolation & Package Restrictions** | Inspected `git branch`, `git status`, `git diff`, and root manifests | All changes isolated on `feat/security-assurance-framework` off `main` (`00b46e8`); `main` unchanged; `0` packages installed; not pushed/merged/PR'd | `CONFIRMED` |
+| **1. Markdown Relative Link Integrity** | Regex scan + `Test-Path` across all `.md` files in `SSCorps` | `123` relative links verified; **`0` broken links** | `CONFIRMED` *(Maker Self-Check)* |
+| **2. Document ID Uniqueness** | Parsed `**Document ID:**` header across all `46` Markdown files | `38` unique IDs (`SSC-GOV-*`, `SSC-ORG-*`, `SSC-HR-*`, `SSC-PLAN-*`, `SSC-RES-*`, `SSC-SEC-*`); **`0` duplicates** | `CONFIRMED` *(Maker Self-Check)* |
+| **3. Cross-Reference Resolution** | Verified all `SSC-*` ID citations resolve to declared Document IDs | **`0` unknown/unresolved ID references** | `CONFIRMED` *(Maker Self-Check)* |
+| **4. Checklist 7-Column Schema & Applicability** | Verified all 4 checklists include `Control ID`, `Requirement`, `Expected Evidence`, `Severity`, `Reviewer`, `Verification Method`, `Applicability` | `84` structured controls (`32` Universal + `12` AI/Agent + `22` Stack-Conditional + `18` Human Protocol); **`0` malformed rows**; uniform `Mandatory` vs `Conditional:` labels | `CONFIRMED` *(Maker Self-Check)* |
+| **5. Phase 0 Governance & Exception Alignment** | Static diff review across `CONSTITUTION.md` §17, `AUTHORITY-MATRIX.md` (`EXC-*`, `RA-*`, Release Review, Breach Notice rows), `GOVERNANCE-POLICIES.md`, `DEPARTMENT-CHARTER.md`, `SSC-SEC-001`, and `010` | `CISO`/`CLO`/`CQO` independence, explicit non-blocking `EXC-*` vs Human CEO `RA-*` rules, and `CANNOT_VERIFY` terminology aligned | `CONFIRMED` *(Maker Self-Check)* |
+| **6. Secrets & `.gitignore` Protection Check** | Regex secret scan + `git check-ignore --no-index` against private audit/finding samples and public framework files | **`0` secret hits**, **`0` private audit files committed**; `.gitignore` allowlists `security/risk-register/{README,RISK-REGISTER-SCHEMA}.md` and ignores `AUDIT*/VULN-*/INC-*/RA-*/EXC-*`, `*-audit*`, `*-private*`, and private subdirs without blocking public framework files | `CONFIRMED` *(Maker Self-Check)* |
+| **7. Phase 1 & Branch-Neutrality Housekeeping** | Checked stale Phase 1 / transient feature-branch references and inspected `SSCorps` vs `~/.gemini/config/plugins/sellbird` & `~/.local/bin/sellbird.exe` | **`0` stale branch tags** outside this historical report; `M2` milestone updated (`32` audited repos, `PR #1`); `0` packages inside `SSCorps` | `CONFIRMED` *(Maker Self-Check)* |
+| **8. Branch Isolation & Execution Restrictions** | Inspected `git branch`, `git status`, `git diff`, and root manifests | Changes isolated on `feat/security-assurance-framework` off `main` (`00b46e8`); `main` unchanged; `0` packages installed; not pushed/merged/PR'd | `CONFIRMED` *(Maker Self-Check)* |
+| **9. Independent Adversarial Assurance (`CQO`/`CISO`/`Human CEO`)** | External post-remediation verification from a separate verifier context under `SSC-SEC-001` §1.3 | **Pending** post-remediation inspection of this commit by independent reviewer / Human CEO | `CANNOT_VERIFY` *(Maker Cannot Self-Approve)* |
 
 ---
 
-## 2. Limitations & Unresolved Issues
+## 2. Adversarial Review Remediation Summary (`aec1a52` -> `v1.1`)
+
+Following independent adversarial review (`APPROVE WITH CONDITIONS`), all blocking conditions and recommended improvements were addressed on `feat/security-assurance-framework`:
+- **`.gitignore` Hardening (`REV-SEC-001`):** Switched `security/risk-register/` to default-ignore + allowlist (`README.md`, `RISK-REGISTER-SCHEMA.md`), added private folders (`vulnerabilities/`, `incidents/`, `threat-models/`, `exceptions/`), and covered case/prefix audit and finding patterns.
+- **Exception & Risk Governance Disambiguation (`REV-SEC-002`):** Added explicit `AUTHORITY-MATRIX.md` RACI rows for Security Exceptions (`EXC-*`), Risk Acceptances (`RA-*`), Release Security Reviews, and External Breach Notifications; separated non-blocking `EXC-*` (`<=90d`, max 1 renewal) from Human CEO `RA-*` (`<=30d`, required for Critical/High blockers).
+- **Governance Alignment & Honest Self-Check Framing (`REV-SEC-003`):** Aligned `CONSTITUTION.md` §17.3–17.4 (`SSC-SEC-010`, `CANNOT_VERIFY`) and explicitly separated Maker self-checks (`CONFIRMED`) from pending independent `CQO`/`CISO`/Human CEO verification (`CANNOT_VERIFY`).
+- **Roadmap & Attribution Cleanup (`REV-SEC-004` / `REV-SEC-011`):** Updated `M2` (`32` repositories) and `Phase 4` framing in `MASTER-EXECUTION-PLAN.md`, removed transient branch labels from core deliverables, and clarified non-reproduction of OWASP ASVS `CC-BY-SA-4.0` text in `security/README.md` §3.
+- **Checklists, Templates & Technical Standards (`REV-SEC-005`–`010`):** Added universal HTTPS/headers control (`SEC-UNI-32`), normalized applicability labels (`84` total controls), added MongoDB (`SEC-STK-DB-05`), Cloud Storage/IAM (`SEC-STK-INFRA-04`), and LLM ZDR/multimodal (`SEC-AI-12`) controls, added objective Likelihood/Impact rubrics, updated templates (`TPL-002`/`003`/`004`/`005`/`007`), and expanded WebSocket/short-TTL (`SSC-SEC-004`), Consent Artifact/DSAR/Deletion Tombstone (`SSC-SEC-006`), out-of-band IR/CI compromise (`SSC-SEC-008`), and PITR reconciliation (`SSC-SEC-009`) requirements.
+
+---
+
+## 3. Limitations & Unresolved Issues
 
 ### Known Limitations (`CANNOT_VERIFY` Without Target Application / Live Infrastructure)
 1. **Framework Readiness vs. Runtime Enforcement:** `security/` establishes binding standards, checklists, templates, and schemas; automated enforcement (CI workflows, `gitleaks`/`trivy`/`semgrep` configs, runtime `RBAC`/`RLS` enforcement, Command Center approval queues) cannot execute until **Phase 3–7** software implementation begins.
@@ -32,5 +43,5 @@
 3. **Live Cloud & Console Checks (`SEC-HUM-*`):** Live `2FA`, spending limits, Supabase/Firebase console advisors, registrar DNS `SPF/DKIM/DMARC`, and backup restoration tests are inherently live-environment controls marked `CANNOT_VERIFY` during static repo review.
 
 ### Unresolved Issues / Items Flagged for Human CEO Decision
-1. **Private Security Repository Creation:** Because `SSCorps` is **public**, SSCorps needs a separate **private repository** (e.g., `Sunder-Chauhan/SSCorps-Private` or per-client private repos) before any real project assessments (`AUDIT.md`), vulnerability reports, or live risk registers are populated.
-2. **Independent Human Review & Merge Sequencing:** `feat/security-assurance-framework` has been committed locally only (not pushed/PR'd per workflow rules); Human CEO approval is required before pushing, opening PR #2, and entering Phase 2 (`KNOWLEDGE-ARCHITECTURE.md`) & Phase 3 (`TECHNICAL-ARCHITECTURE.md`).
+1. **Independent Post-Remediation Sign-Off & Push/PR Authorization:** Changes remain local on `feat/security-assurance-framework`; Human CEO / independent reviewer sign-off is required before pushing and opening PR #2.
+2. **Private Security Repository Creation:** Because `SSCorps` is **public**, SSCorps needs a separate **private repository** (e.g., `Sunder-Chauhan/SSCorps-Private` or per-client private repos) before any real project assessments (`AUDIT.md`), vulnerability reports, or live risk registers are populated.

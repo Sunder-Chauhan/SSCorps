@@ -32,6 +32,7 @@
 ### 1.4 Mandatory Restoration Testing & DR Exercises
 - **An Untested Backup Does Not Count:** Automated backups remain `CANNOT_VERIFY` until a clean restore into an isolated staging/recovery environment succeeds and passes checksum + row-count + app-smoke tests.
 - Execute database restoration tests at least **monthly** for Tier A systems (and before major migrations), and conduct cross-team Disaster Recovery tabletop/failover drills at least **semi-annually**, verifying AI Checkpoint/Idempotency recovery without duplicate external side effects (`SSC-GOV-003` Policy 5).
+- **Post-PITR Reconciliation:** After any Point-in-Time Recovery (`PITR`) rollback, reconcile restored database state against external immutable ledgers (payment/Stripe webhooks, invoices, transactional email logs) **and** replay the `SSC-SEC-006` Deletion Tombstone Log before reopening user traffic.
 
 ---
 

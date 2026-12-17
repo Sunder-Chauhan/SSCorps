@@ -29,9 +29,9 @@
 4. **Silence Is Never Approval:** Missing sign-offs or timed-out checks default to `BLOCKED`.
 
 ### 1.4 Risk Acceptance, Exceptions & Escalation
-- **Time-Bounded Exceptions Only:** No security control may be permanently waived informally. Any temporary exception requires a documented [Security Exception](templates/SECURITY-EXCEPTION-TEMPLATE.md) (`SSC-SEC-TPL-005`) with compensating controls and an explicit expiration date (max `30` days for High/Critical unless explicitly extended by Human CEO).
-- **Formal Risk Acceptance:** Accepting residual **High** or **Critical** risk without remediation requires a signed [Risk Acceptance](templates/RISK-ACCEPTANCE-TEMPLATE.md) (`SSC-SEC-TPL-004`) reviewed by `CISO` (+ `CLO` if privacy/regulatory impact exists) and explicitly approved by the **Human CEO**.
-- **Prohibited Exceptions:** SSCorps prohibits accepting unrevoked committed secrets, missing server-side authentication on private endpoints, disabled database `RLS` exposing cross-tenant PII, or intentional security degradation to bypass errors.
+- **Time-Bounded Security Exceptions (`EXC-*`):** No security control may be permanently waived informally. A [Security Exception](templates/SECURITY-EXCEPTION-TEMPLATE.md) (`SSC-SEC-TPL-005`) permits only temporary deferral of a **Medium or Low** (or non-blocking) control with documented compensating controls and an explicit expiration date (max `90` days, approved by `CISO` + `CLO` when legal/privacy scope applies; max `1` renewal before mandatory `Human CEO` escalation). A Security Exception **cannot** bypass an unresolved **High** or **Critical** release blocker.
+- **Formal Risk Acceptance (`RA-*`):** Accepting residual **High** or **Critical** risk—or granting a time-bounded release deferral for a **High** or **Critical** finding (max `30` days; max `1` renewal)—requires a signed [Risk Acceptance](templates/RISK-ACCEPTANCE-TEMPLATE.md) (`SSC-SEC-TPL-004`) reviewed by `CISO` (+ `CLO` if privacy/regulatory impact exists) and explicitly approved in writing by the **Human CEO**.
+- **Prohibited Exceptions:** SSCorps strictly prohibits waiving or accepting unrevoked committed secrets, missing server-side authentication on private endpoints, disabled database `RLS` exposing cross-tenant PII, or intentional security degradation to bypass errors. Disputes escalate `AI CEO -> CISO/CLO/CQO -> Human CEO`.
 
 ---
 

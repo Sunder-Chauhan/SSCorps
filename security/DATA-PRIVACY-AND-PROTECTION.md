@@ -22,11 +22,13 @@ Every data element must be assigned one classification tier before storage or tr
 ### 1.2 Purpose, Consent & Notice Transparency
 - Privacy notices and Terms of Service must be linked at signup and site footers, disclosing in plain language: what data is collected, processing purposes, third-party/AI/analytics sub-processors, retention periods, and data-principal contact channels.
 - Where required by jurisdiction (e.g., EU/UK GDPR, ePrivacy), non-essential analytics, ad pixels, and session recording must await explicit affirmative opt-in consent, with password, payment, and sensitive fields masked.
+- Record an immutable **Consent Artifact** (`UTC timestamp`, `notice version`, `granted/withdrawn purposes`, `jurisdiction/channel`) whenever consent is captured or revoked.
 - Marketing emails must include sender identification and working one-click unsubscribe mechanisms; SMS/WhatsApp outreach requires documented prior opt-in consent.
 
 ### 1.3 Retention, Access, Export & Deletion Workflows
 - Define explicit retention schedules per data class (`logs`, `sessions`, `analytics`, `AI memory`, `user profiles`, `backups`).
-- Support verifiable user data access/export and **real end-to-end deletion**: deleting an account must cascade cleanly across primary databases, vector indexes/AI memory, file storage buckets, and connected third-party tools (subject only to documented statutory retention exceptions).
+- Support verifiable user data access/export and **real end-to-end deletion** under documented DSAR SLAs (target `<= 30` days or stricter statutory window): deleting an account must cascade cleanly across primary databases, vector indexes/AI memory, file storage buckets, and connected third-party tools (subject only to documented statutory retention exceptions).
+- Maintain an irreversible anonymized **Deletion Tombstone Log** (keyed by salted/one-way ID hash for the backup retention window) so Point-in-Time backup restores (`SSC-SEC-009`) automatically replay pending deletions instead of resurrecting erased PII.
 - Encrypt data in transit (`TLS 1.2+` / `1.3`) and at rest across databases, object storage, and backups; log all administrative access to `RESTRICTED / PII` stores without logging raw PII payloads.
 
 ### 1.4 Sub-Processors & Cross-Border Data Governance

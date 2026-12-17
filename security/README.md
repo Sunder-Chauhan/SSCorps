@@ -1,8 +1,8 @@
 # SSCorps — Security Assurance Framework
 
 **Document ID:** SSC-SEC-000  
-**Version:** 1.0  
-**Status:** Active Framework Specification (`feat/security-assurance-framework`)  
+**Version:** 1.1  
+**Status:** Active Framework Specification  
 **Governing Charter:** [CONSTITUTION.md](../company/CONSTITUTION.md) (`SSC-GOV-001` §15) · [GOVERNANCE-POLICIES.md](../company/GOVERNANCE-POLICIES.md) (`SSC-GOV-003` Policy 1 & Policy 2)  
 **Owners:** `CISO` (Security Authority), `CLO` (Legal/Privacy Authority), `CQO` (Independent Verification Authority)  
 
@@ -49,7 +49,7 @@ The **SSCorps Security Assurance Framework** translates SSCorps's constitutional
 ### Checklists (`security/checklists/`)
 - [UNIVERSAL-SECURITY-CHECKLIST.md](checklists/UNIVERSAL-SECURITY-CHECKLIST.md) (`SSC-SEC-CHK-001`) — Mandatory baseline controls across all applications and APIs.
 - [AI-AGENT-SECURITY-CHECKLIST.md](checklists/AI-AGENT-SECURITY-CHECKLIST.md) (`SSC-SEC-CHK-002`) — Controls for LLM apps, tool-calling agents, RAG stores, and MCP servers.
-- [STACK-AND-INFRA-CHECKLIST.md](checklists/STACK-AND-INFRA-CHECKLIST.md) (`SSC-SEC-CHK-003`) — Conditional stack controls (Next.js, React, Node.js, Python, PostgreSQL, Supabase, Firebase, Vercel, Cloudflare, Docker, Kubernetes, CI/CD, Mobile/Expo).
+- [STACK-AND-INFRA-CHECKLIST.md](checklists/STACK-AND-INFRA-CHECKLIST.md) (`SSC-SEC-CHK-003`) — Conditional stack controls (Next.js, React, Node.js, Python, PostgreSQL, Supabase, MongoDB, Firebase, Vercel, Cloudflare, Cloud Storage/IAM, Docker, Kubernetes, CI/CD, Mobile/Expo).
 - [HUMAN-RELEASE-AND-AUDIT-PROTOCOL.md](checklists/HUMAN-RELEASE-AND-AUDIT-PROTOCOL.md) (`SSC-SEC-CHK-004`) — 4-step gated audit execution (`Intake -> Code/Infra Pass -> Fix Approval -> Human Checklist & Final Report`) + mandatory live human checks.
 
 ### Reusable Templates (`security/templates/`) & Risk Register (`security/risk-register/`)
@@ -61,11 +61,11 @@ The **SSCorps Security Assurance Framework** translates SSCorps's constitutional
 
 ## 3. Provenance & Standards Attribution
 
-This framework synthesizes and adapts authoritative controls from:
-- **OWASP Application Security Verification Standard (`ASVS v5.0.0`, `CC-BY-SA-4.0`)**, **OWASP Top 10 (2025)**, and **OWASP Top 10 for LLM Applications (2025)**.
+This framework authors original SSCorps controls informed by—without verbatim reproduction of—authoritative standards and methodologies:
+- **OWASP Application Security Verification Standard (`ASVS v5.0.0`, `CC-BY-SA-4.0`)**, **OWASP Top 10 (2025)**, and **OWASP Top 10 for LLM Applications (2025)** *(conceptually referenced for original SSCorps requirement design; no verbatim ASVS text is reproduced, keeping SSCorps documentation independent of ShareAlike terms)*.
 - **NIST Cybersecurity Framework (`CSF`)** and **NIST Secure Software Development Framework (`SSDF`)**.
 - **CIS Benchmarks** and **MITRE ATT&CK** adversary tactics.
-- **Pre-Launch Security Audit v2.0 (November 2026) by Mayank Shah (`@mayankshah_ai`)**: Adapted methodologically (`ADAPT` per `SSC-RES-001`) for its 4-step gated workflow, read-only default, explicit evidence classification, two-account horizontal ownership verification, and public-repo `AUDIT.md` protection—generalized here into stack-agnostic, maker–reviewer–verifier-separated SSCorps controls without reproducing proprietary wording.
+- **Pre-Launch Security Audit v2.0 (November 2026) by Mayank Shah (`@mayankshah_ai`)**: Adapted methodologically (`ADAPT` per `SSC-RES-001`) for its 4-step gated workflow, read-only default, explicit evidence classification, two-account horizontal ownership verification, and public-repo `AUDIT.md` protection—generalized here into original, stack-agnostic, maker–reviewer–verifier-separated SSCorps controls without reproducing proprietary wording.
 
 ---
 

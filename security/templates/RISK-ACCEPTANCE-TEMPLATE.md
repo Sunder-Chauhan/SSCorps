@@ -18,7 +18,7 @@
 
 ## 2. Time Bound & Review Schedule
 - **Acceptance Effective Date:** `<YYYY-MM-DD>`
-- **Mandatory Expiration / Re-Evaluation Date:** `<YYYY-MM-DD>` *(Cannot be permanent)*
+- **Mandatory Expiration / Re-Evaluation Date:** `<YYYY-MM-DD>` *(Max `30` days for High/Critical; max `1` renewal; cannot be permanent)*
 
 ## 3. Dual Assurance & Human CEO Sign-Off
 - **`CISO` Review Opinion & Conditions:** `<Approve with conditions / Object>` — `<CISO ID / UTC>`

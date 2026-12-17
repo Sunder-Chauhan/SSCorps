@@ -19,6 +19,7 @@
 ### 1.2 Mandatory Multi-Tenant Isolation
 - Every tenant-scoped record (relational rows, files, cache keys, vector embeddings, memory episodes, background jobs) must carry an authoritative `tenant_id` / `organization_id` / `user_id` derived from the verified server session—never from request bodies or query parameters.
 - Every read, update, and delete operation must filter by both record ID **and** verified owner/tenant scope.
+- **Realtime, WebSocket & GraphQL Channel Isolation:** WebSocket, SSE, GraphQL subscription, and pub-sub channels must verify caller authentication at handshake **and** authorize exact tenant/channel ownership on every subscribe/publish event—never trusting client-supplied channel strings.
 - **No Delimiter or Prefix Collisions:** Informed by `GHSA-5324-3w58-qpp2` (`CVE-2026-116575` in Mem0) and `GHSA-47pj-3jcm-6whg` (`CVE-2026-71433` in LangGraph stores), never compose tenant/namespace isolation keys by string-concatenating raw identifiers with delimiters (`&`, `=`, `:`, `/`) or using unanchored prefix matching. Use structured UUID columns, parameterized composite keys, or length-prefixed/cryptographic key hashing.
 
 ### 1.3 Database-Level Authorization & `RLS` Verification
@@ -29,6 +30,7 @@
 ### 1.4 Service Identity, Rotation & Revocation
 - Assign separate scoped service identities per environment (`dev`, `staging`, `prod`) and per service boundary.
 - Immediately revoke API keys, OAuth tokens, and workspace credentials when a human team member leaves an organization (`GHSA-458m-58gm-8cr9` / `CVE-2026-132254` lesson) or when an AI employee is suspended.
+- **Short Token TTL & Revocation Re-Check:** Keep stateless access tokens short-lived (`<= 15 min`), and force live membership/revocation checks on sensitive mutations, role changes, and persistent realtime connections rather than relying solely on stale JWT claims until `exp`.
 - Rotate signing keys, database credentials, and webhook secrets on a defined schedule and immediately upon suspected exposure.
 
 ---
