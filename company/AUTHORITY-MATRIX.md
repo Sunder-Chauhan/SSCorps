@@ -44,7 +44,7 @@ Every action executed inside SSCorps belongs to one of five strict authority tie
 | Outbound emails, campaigns, social posts (e.g., Sellbird) | Tier 3–4 | Marketing / Sales | `CMO` | `CLO` (anti-spam) + `CQO` | **Mandatory Human approval before live send/resume** |
 | Customer support replies (Tier 1 informational) | Tier 1–2 | Customer Support | `COO` | `CQO` (QA sampling) + Humanizer | Escalate refunds, SLAs, or legal complaints to Human |
 | Production deployment / DNS / DB destructive migration | Tier 4 | DevOps | `CTO` + `COO` | `CISO` + `CQO` + `CLO` | **Mandatory Human CEO / Admin release approval** |
-| Institutional memory cross-project pattern promotion | Tier 3 | Data & Knowledge | `CDO` | `CISO` (PII/secret scrub) + `CQO` | Human Admin on policy exceptions |
+| Institutional memory cross-project pattern promotion | Tier 3 | Data & Knowledge | `CDO` | `CISO` (PII/secret scrub) + `CLO` (IP/NDA/license) + `CQO` (evidence) | Human Admin on policy exceptions |
 | AI employee creation, permission expansion, suspension | Tier 3–4 | HR (`CHRO`) | `CHRO` + `AI CEO` | `CISO` (least privilege) | **Mandatory Human CEO for Tier 3–4 / privileged roles** |
 | Constitutional or Authority Matrix amendments | Tier 4 | `AI CEO` / Executive | `Human CEO` | `CISO` + `CLO` + `CQO` | **Mandatory Human CEO ratification** |
 | Emergency company-wide stop / task kill | Tier 4 | Command Center | `Human CEO` | Immediate runtime halt | **Instant Human CEO / Admin / CISO emergency freeze** |

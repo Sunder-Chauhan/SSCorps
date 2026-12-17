@@ -44,6 +44,10 @@ audit-exports/
 *.AUDIT.*
 *-audit.*
 *-AUDIT.*
+*-audit-*.*
+*-AUDIT-*.*
+audit_*.*
+AUDIT_*.*
 *-audit-report*.*
 *-AUDIT-REPORT*.*
 *-audit-private.*
@@ -54,9 +58,12 @@ VULN-*.*
 INC-*.*
 RA-*.*
 EXC-*.*
+RISK-[0-9]*.*
 THREAT-MODEL-*.*
 *-THREAT-MODEL.*
 *-threat-model.*
+knowledge/l4-*.*
+knowledge/projects/
 security/assessments/
 security/vulnerabilities/
 security/incidents/
