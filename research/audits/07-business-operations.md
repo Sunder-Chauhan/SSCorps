@@ -10,7 +10,7 @@
 
 1. **Repository & Docs:** https://github.com/ethanplusai/sellbird · https://sellbird.ai
 2. **Owner & Release History:** `ethanplusai` (User account) · Created `2026-03-12` · Latest release `0.5.0` (`2026-11-25`, `pushed_at: 2026-12-17`).
-3. **Maintenance & Bus Factor:** Very active (`11,664` stars, `2,292` forks, `174` open issues); single primary owner (`ethanplusai`, DCO required for contributions). **Installed locally** (`sellbird` plugin `v0.5.0` + `sellbird_mcp`).
+3. **Maintenance & Bus Factor:** Very active (`11,664` stars, `2,292` forks, `174` open issues); single primary owner (`ethanplusai`, DCO required for contributions). **Workstation vs. Repo State:** Installed strictly as a user-global Antigravity IDE plugin (`~/.gemini/config/plugins/sellbird/` `v0.5.0`) + workstation binary (`~/.local/bin/sellbird.exe`); **zero third-party code or dependencies are installed inside the `SSCorps` repository.**
 4. **Architecture & Stack:** Python (`>=3.11`) local-first outreach platform combining `FastAPI`, `uvicorn`, `mcp`, `playwright`, `beautifulsoup4`, `dnspython`, `aiosmtplib`, `aiosqlite`, `keyring`, and `pydantic`. Includes prospect discovery, email verification, BANT/ICP/MEDDIC qualification, LAARC objection playbooks, and local outbox/MCP control.
 5. **Core Features & Limitations:**
    - Local-first outbox requiring **explicit manual human approval** before sending emails or resuming campaigns.

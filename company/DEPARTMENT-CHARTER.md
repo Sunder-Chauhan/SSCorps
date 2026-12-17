@@ -4,7 +4,7 @@
 **Version:** 1.1  
 **Governing Charter:** [CONSTITUTION.md](CONSTITUTION.md) (`SSC-GOV-001`)  
 
-This charter defines all eighteen constitutional departments established under Section 7 of `SSC-GOV-001`, including their mandates, internal specialist roles, entry/exit gates, candidate toolchains (pending Phase 1 verification unless marked locally available), and cross-department handoffs.
+This charter defines all eighteen constitutional departments established under Section 7 of `SSC-GOV-001`, including their mandates, internal specialist roles, entry/exit gates, audited/candidate toolchains (`SSC-RES-001`), and cross-department handoffs.
 
 ---
 
@@ -50,7 +50,7 @@ This charter defines all eighteen constitutional departments established under S
 - **Executive Owner:** CISO.
 - **Mandate:** Own threat modeling, Zero-Trust boundary enforcement, secure SDLC reviews, secrets verification, API/AuthZ testing, database RLS verification, authorized Red/Blue Team exercises, and incident response.
 - **Specialist Roles:** Application Security Engineer, API/AuthZ Security Specialist, Database/RLS Security Engineer, Cloud/Infra Hardening Specialist, Red Team Lead, Blue Team / SecOps Analyst.
-- **Standards:** OWASP Top 10, OWASP ASVS, NIST CSF & SSDF, CIS Benchmarks, MITRE ATT&CK, CERT-In advisories.
+- **Standards & Operational Framework:** OWASP Top 10, OWASP ASVS (`v5.0.0`), NIST CSF & SSDF, CIS Benchmarks, MITRE ATT&CK, CERT-In advisories, and the [SSCorps Security Assurance Framework](../security/README.md) (`SSC-SEC-000` through `SSC-SEC-010`).
 
 ## 8. Legal & Compliance *(Independent)*
 - **Executive Owner:** CLO.
@@ -80,7 +80,8 @@ This charter defines all eighteen constitutional departments established under S
 - **Executive Owner:** CMO / COO (Commercial alignment; CFO on pricing).
 - **Mandate:** Lead discovery, ICP/BANT/MEDDIC qualification, outreach drafting, objection handling, partnership scouting, and proposal/CRM pipeline management.
 - **Specialist Roles:** Lead Intelligence Analyst, Outreach Copy Strategist, Sales Pipeline Coordinator, Partnerships Specialist.
-- **Candidate Integration (Phase 1 Audit):** Sellbird (`ethanplusai/sellbird` — AGPL-3.0 review required; locally wired via `sellbird` skill / `sellbird_mcp` with strict human send/purchase approval boundaries).
+- **Toolchain & Audit Status (`SSC-RES-001`):**
+  - *Outreach Integration (`ADAPT` Isolated Operator Tool Only):* Sellbird (`ethanplusai/sellbird` — `AGPL-3.0-only` on `0.4.0+`) restricted exclusively to standalone workstation MCP invocation (`sellbird_mcp`) under `CLO` + Human CEO approval and strict human send/purchase gates; multi-tenant SaaS outreach requires `BUILD`ing an original `MIT`/`Apache-2.0` module.
 
 ## 13. Finance & Accounting
 - **Executive Owner:** CFO.

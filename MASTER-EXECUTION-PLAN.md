@@ -27,7 +27,7 @@ SSCorps must be:
 - **Deliverables:** `CONSTITUTION.md`, `ORGANIZATION-CHART.md`, `EXECUTIVE-ROLES.md`, `DEPARTMENT-CHARTER.md`, `AUTHORITY-MATRIX.md`, `AI-EMPLOYEE-STANDARD.md`, `GOVERNANCE-POLICIES.md`.
 - **Exit Gate (`M1`):** Ratified by Human CEO (`Sunder-Chauhan`) on 2026-12-17.
 
-### Phase 1 — Deep GitHub & Open-Source Research *(Branch `research/phase-1-audit` — Pending `M2` PR Review)*
+### Phase 1 — Deep GitHub & Open-Source Research *(Completed & Merged via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) — `00b46e8`)*
 - Conduct deep source-code, architecture, maintenance, dependency, security, and license audits on **10–15 primary candidate repositories** first, expanding to **50–100 projects** where gaps require broader discovery.
 - Audit categories:
   - **Agent Orchestration:** LangGraph, CrewAI, Microsoft Agent Framework, AutoGPT, and alternatives.
@@ -41,9 +41,13 @@ SSCorps must be:
   - **Historical & Archive Research:** Git commit/release/issue history and Internet Archive Wayback references where relevant.
 - Classify every candidate strictly as **REUSE**, **ADAPT**, **BUILD**, or **REJECT**.
 - **Deliverables:** [OPEN-SOURCE-RESEARCH-REPORT.md](research/OPEN-SOURCE-RESEARCH-REPORT.md), [LICENSE-AND-RISK-MATRIX.md](research/LICENSE-AND-RISK-MATRIX.md), and 7 category audit files under `research/audits/`.
-- **Exit Gate (`M2`):** 32 repositories across all 7 categories audited with primary CVE/GHSA and source/SaaS/commercial license verification; awaiting Human CEO PR approval on `research/phase-1-audit` before merging to `main` and entering Phase 2.
+- **Exit Gate (`M2`):** Completed and merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8c9e65118c61da5840367bc5536d36eedc`); 32 repositories across all 7 categories audited with primary CVE/GHSA and source/SaaS/commercial license verification.
 
-### Phase 2 — Knowledge & Intelligence Architecture
+### Security Assurance Foundation *(Active on Branch `feat/security-assurance-framework`)*
+- Build the reusable, stack-agnostic [SSCorps Security Assurance Framework](security/README.md) (`security/`) covering Governance, Threat Modeling, AppSec, Identity/Multi-Tenancy/RLS, AI-Agent Security, Data Privacy, Infrastructure/Deployment, Incident Response, Backup/DR, Release Assurance, standardized checklists, reusable templates, and risk-register schema.
+- Enforce `CONFIRMED` / `SUSPECTED` / `CANNOT_VERIFY` evidence rules, maker–reviewer–independent-verifier separation, and public-repo protection (keeping private `AUDIT.md` reports and live risks outside public repositories).
+
+### Phase 2 — Knowledge & Intelligence Architecture *(Queued Next)*
 - Design the multi-layer institutional knowledge base (`Company`, `Department`, `SOP/Playbook`, `Project`, `Cross-Project Pattern Library`).
 - Specify the **Humanizer Engine** (natural, non-generic tone preserving factual/legal/security fidelity).
 - Specify the **Anti-Hallucination & Independent Cross-Check Engine** (claim-to-evidence linking and verifier workflow).
