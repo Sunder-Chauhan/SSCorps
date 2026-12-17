@@ -43,18 +43,18 @@ SSCorps must be:
 - **Deliverables:** [OPEN-SOURCE-RESEARCH-REPORT.md](research/OPEN-SOURCE-RESEARCH-REPORT.md), [LICENSE-AND-RISK-MATRIX.md](research/LICENSE-AND-RISK-MATRIX.md), and 7 category audit files under `research/audits/`.
 - **Exit Gate (`M2`):** Completed and merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8c9e65118c61da5840367bc5536d36eedc`); 32 repositories across all 7 categories audited with primary CVE/GHSA and source/SaaS/commercial license verification.
 
-### Security Assurance Foundation
+### Security Assurance Foundation *(Completed & Merged via [PR #2](https://github.com/Sunder-Chauhan/SSCorps/pull/2) — `929ea59`)*
 - Build and maintain the reusable, stack-agnostic [SSCorps Security Assurance Framework](security/README.md) (`security/`) covering Governance, Threat Modeling, AppSec, Identity/Multi-Tenancy/RLS, AI-Agent Security, Data Privacy, Infrastructure/Deployment, Incident Response, Backup/DR, Release Assurance, standardized checklists, reusable templates, and risk-register schema.
 - Enforce `CONFIRMED` / `SUSPECTED` / `CANNOT_VERIFY` evidence rules, maker–reviewer–independent-verifier separation, and public-repo protection (keeping private `AUDIT.md` reports and live risks outside public repositories).
 
-### Phase 2 — Knowledge & Intelligence Architecture *(Queued Next)*
+### Phase 2 — Knowledge & Intelligence Architecture *(Spec Authored — Pending Independent Review & `M3` Approval)*
 - Design the multi-layer institutional knowledge base (`Company`, `Department`, `SOP/Playbook`, `Project`, `Cross-Project Pattern Library`).
 - Specify the **Humanizer Engine** (natural, non-generic tone preserving factual/legal/security fidelity).
 - Specify the **Anti-Hallucination & Independent Cross-Check Engine** (claim-to-evidence linking and verifier workflow).
 - Define **SEO & GEO** playbooks, legal compliance templates (jurisdiction-indexed), and continuous knowledge versioning.
-- **Deliverable:** `KNOWLEDGE-ARCHITECTURE.md`.
+- **Deliverables:** [KNOWLEDGE-ARCHITECTURE.md](KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001`) and supporting operational standards/templates under [knowledge/](knowledge/README.md) (`SSC-KNW-000`–`006`, `SSC-KNW-TPL-001`–`004`).
 
-### Phase 3 — Complete Technical Architecture
+### Phase 3 — Complete Technical Architecture *(Queued Next)*
 - Define provider-independent LLM & tool adapter interfaces.
 - Design the **Agent Runtime & Multi-Agent Communication Protocol**.
 - Design the **Institutional Memory & Recovery Engine** (5 memory layers, PostgreSQL durable task state, pgvector semantic index, idempotency keys, automatic checkpoint & resume).

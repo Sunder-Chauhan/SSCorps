@@ -12,8 +12,8 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 
 ## Current Project Stage
 
-- **Active Phase:** Security Assurance Foundation complete; queued for Phase 2 — Knowledge & Intelligence Architecture
-- **Repository Status:** Phase 0 (`M1`) ratified and Phase 1 (`M2`) merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8`); reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`) established in `security/`.
+- **Active Phase:** Phase 2 — Knowledge & Intelligence Architecture *(Spec authored; pending independent review & `M3` approval alongside Phase 3)*
+- **Repository Status:** Phase 0 (`M1`), Phase 1 (`M2`, [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)), and Security Assurance Foundation ([PR #2](https://github.com/Sunder-Chauhan/SSCorps/pull/2), `929ea59`) merged to `main`; Phase 2 specifications authored in [KNOWLEDGE-ARCHITECTURE.md](KNOWLEDGE-ARCHITECTURE.md) and [knowledge/](knowledge/README.md).
 - **No external runtime packages or dependencies are installed inside the `SSCorps` repository.** (Certain developer plugins/CLIs such as `sellbird`, `astryx`, `21st-dev`, `hairline`, `hallmark`, and `unslop` exist only in the host workstation's user-global IDE plugin directory, outside `SSCorps`.)
 
 ---
@@ -39,6 +39,10 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 
 ### Security Assurance Framework (`security/`)
 - [Security Assurance Index (`SSC-SEC-000`)](security/README.md) — Reusable, provider-independent security governance, threat modeling, AppSec, identity/RLS, AI-agent security, privacy, infrastructure, incident response, backup/DR, release gates, checklists, templates, and risk-register schema.
+
+### Phase 2 — Knowledge & Intelligence Architecture (`knowledge/`)
+- [Knowledge & Intelligence Architecture (`SSC-KNW-001`)](KNOWLEDGE-ARCHITECTURE.md) — Five-layer institutional knowledge model, 26-field object schema, pre-retrieval RLS hybrid search, Humanizer fidelity pipeline, Anti-Hallucination cross-checker, SEO/GEO playbooks, jurisdiction-indexed legal registry, Mermaid diagrams, ADRs, and Phase 3 contracts.
+- [Knowledge Standards & Templates (`SSC-KNW-000`)](knowledge/README.md) — Operational schema (`SSC-KNW-002`), source provenance (`SSC-KNW-003`), lifecycle & promotion SOPs (`SSC-KNW-004`), SEO/GEO standard (`SSC-KNW-005`), legal registry (`SSC-KNW-006`), and templates (`SSC-KNW-TPL-001`–`004`).
 
 ---
 
