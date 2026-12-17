@@ -3,7 +3,7 @@
 
 **Document ID:** SSC-GOV-001  
 **Version:** 1.1  
-**Status:** Baseline Ratified (Subject to Human CEO Review)  
+**Status:** Formally Ratified by Human CEO (`Sunder-Chauhan`, 2026-12-17)  
 **Organization Type:** Global AI-Powered Modular Company Operating System (`Company OS`)  
 **Governance Model:** Human-Governed, AI-Operated  
 **Repository:** `SSCorps`  

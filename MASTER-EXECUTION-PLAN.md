@@ -20,14 +20,14 @@ SSCorps must be:
 
 ## 2. Phased Roadmap
 
-### Phase 0 — Company Foundation & Governance *(Current Phase)*
+### Phase 0 — Company Foundation & Governance *(Completed & Ratified 2026-12-17)*
 - Upgrade and ratify `CONSTITUTION.md` (`SSC-GOV-001` v1.1).
 - Define complete organizational hierarchy, 12 executive roles, and 18 core departments.
 - Establish the Authority & Approval Matrix, AI Employee Standard, and binding Governance Policies.
 - **Deliverables:** `CONSTITUTION.md`, `ORGANIZATION-CHART.md`, `EXECUTIVE-ROLES.md`, `DEPARTMENT-CHARTER.md`, `AUTHORITY-MATRIX.md`, `AI-EMPLOYEE-STANDARD.md`, `GOVERNANCE-POLICIES.md`.
-- **Exit Gate (`M1`):** Complete Phase 0 documentation baseline reviewed and consistent across all files.
+- **Exit Gate (`M1`):** Ratified by Human CEO (`Sunder-Chauhan`) on 2026-12-17.
 
-### Phase 1 — Deep GitHub & Open-Source Research *(Next)*
+### Phase 1 — Deep GitHub & Open-Source Research *(Branch `research/phase-1-audit` — Pending `M2` PR Review)*
 - Conduct deep source-code, architecture, maintenance, dependency, security, and license audits on **10–15 primary candidate repositories** first, expanding to **50–100 projects** where gaps require broader discovery.
 - Audit categories:
   - **Agent Orchestration:** LangGraph, CrewAI, Microsoft Agent Framework, AutoGPT, and alternatives.
@@ -40,8 +40,8 @@ SSCorps must be:
   - **Business Operations:** Sellbird (outreach/leads; AGPL-3.0 review required), Helpy, FreeITSM.
   - **Historical & Archive Research:** Git commit/release/issue history and Internet Archive Wayback references where relevant.
 - Classify every candidate strictly as **REUSE**, **ADAPT**, **BUILD**, or **REJECT**.
-- **Deliverables:** `OPEN-SOURCE-RESEARCH-REPORT.md`, individual project audit cards, `LICENSE-AND-RISK-MATRIX.md`.
-- **Exit Gate (`M2`):** Evidence-backed technology selections with legal/license clearance.
+- **Deliverables:** [OPEN-SOURCE-RESEARCH-REPORT.md](research/OPEN-SOURCE-RESEARCH-REPORT.md), [LICENSE-AND-RISK-MATRIX.md](research/LICENSE-AND-RISK-MATRIX.md), and 7 category audit files under `research/audits/`.
+- **Exit Gate (`M2`):** 32 repositories across all 7 categories audited with primary CVE/GHSA and source/SaaS/commercial license verification; awaiting Human CEO PR approval on `research/phase-1-audit` before merging to `main` and entering Phase 2.
 
 ### Phase 2 — Knowledge & Intelligence Architecture
 - Design the multi-layer institutional knowledge base (`Company`, `Department`, `SOP/Playbook`, `Project`, `Cross-Project Pattern Library`).

@@ -1,47 +1,41 @@
-# SSCorps — Phase 1 Research & Evaluation Guide
+# SSCorps — Phase 1 Research & Evaluation Index
 
 **Document ID:** SSC-RES-000  
-**Phase:** Phase 1 — Deep GitHub & Open-Source Intelligence *(Queued Next)*  
-**Owner:** Research & OSINT Department (`CTO` + `CQO` + `CLO` oversight)  
+**Phase:** Phase 1 — Deep GitHub & Open-Source Intelligence *(Audit Complete on Branch `research/phase-1-audit` — Pending Human CEO Review)*  
+**Owner:** Research & OSINT Department (`CTO` + `CQO` + `CLO` + `CISO` oversight)  
 
 ---
 
-## 1. Research Objective
+## 1. Phase 1 Deliverables
 
-Before writing SSCorps runtime code or selecting third-party dependencies, Phase 1 conducts evidence-backed source audits of existing open-source projects, standards, and historical archives. No repository is adopted based on star count or marketing claims alone.
+- **Master Synthesis:** [OPEN-SOURCE-RESEARCH-REPORT.md](OPEN-SOURCE-RESEARCH-REPORT.md) (`SSC-RES-001`)
+- **Legal & Risk Matrix:** [LICENSE-AND-RISK-MATRIX.md](LICENSE-AND-RISK-MATRIX.md) (`SSC-RES-002`)
 
----
-
-## 2. Standard 12-Point Audit Card Schema
-
-Every evaluated project must produce a documented audit card covering:
-
-1. **Repository & Official Documentation URL**
-2. **Original Owner / Organization & Release History**
-3. **Current Maintenance Activity & Bus Factor**
-4. **Architecture & Technology Stack**
-5. **Core Features & Known Limitations**
-6. **Code Quality & Automated Test Coverage**
-7. **Dependencies & External Requirements**
-8. **License & Commercial Redistribution Conditions** (`MIT`/`Apache` vs `GPL`/`AGPL`)
-9. **Security Advisories, Vulnerability History & Sandbox Posture**
-10. **Open/Closed Issues & Community Health**
-11. **Historical Evolution** (Git commit/tag evolution + Internet Archive Wayback references where applicable)
-12. **SSCorps Decision & Integration Role:** **`REUSE`** | **`ADAPT`** | **`BUILD`** | **`REJECT`**
+### Individual Category Audit Cards (`research/audits/`)
+1. [01 — Agent Orchestration](audits/01-agent-orchestration.md) (`LangGraph`, `CrewAI`, `Microsoft Agent Framework`, `AutoGPT`)
+2. [02 — Memory & Persistence](audits/02-memory-and-persistence.md) (`Mem0`, `pgvector`, PostgreSQL Checkpointing & Event Sourcing)
+3. [03 — Observability & Evaluation](audits/03-observability-and-evals.md) (`Langfuse`, `OpenTelemetry JS`, `OpenTelemetry Python`)
+4. [04 — Security, Sandboxing & DevSecOps](audits/04-security-and-sandboxing.md) (`OWASP ASVS`, `Kubernetes Agent Sandbox`, `Semgrep`, `Gitleaks`, `Trivy`, plus *Pre-Launch Security Audit v2.0* reference assessment)
+5. [05 — Skills & Protocol Integrations](audits/05-skills-and-protocols.md) (`Anthropic Skills`, `MCP Spec`, `MCP TypeScript SDK`, `MCP Python SDK`)
+6. [06 — Design Intelligence, UI Craft & Code Quality](audits/06-design-and-code-quality.md) (`Mobbin MCP`, `21st.dev`, `Astryx`, `Hairline`, `Hallmark`, `Unslop`, `Knip`, `jscpd`, `Madge`, `Rollup/Vite Visualizer`, `React Scan`)
+7. [07 — Business Operations (Sales & Support)](audits/07-business-operations.md) (`Sellbird`, `Helpy`, `FreeITSM`)
 
 ---
 
-## 3. Initial Primary Audit Shortlist (10–15 Core Candidates)
+## 2. Standard 12-Point Audit Card Schema & Canonical Decision Taxonomy
 
-| Category | Candidate Projects | Primary Evaluation Focus |
-|---|---|---|
-| **Agent Orchestration** | `langchain-ai/langgraph`, `crewAIInc/crewAI`, `microsoft/agent-framework`, `Significant-Gravitas/AutoGPT` | Stateful graphs, checkpoints, hierarchical delegation, human-in-the-loop |
-| **Observability & Evals** | `langfuse/langfuse` | Execution tracing, token/cost telemetry, eval pipelines, self-hosting |
-| **Institutional Memory** | `mem0ai/mem0`, PostgreSQL + `pgvector` patterns | Cross-session memory, tenant isolation, checkpoint persistence vs. semantic recall |
-| **Skills & Standards** | `anthropics/skills`, Agent Skills ecosystem | Modular skill definitions, portability across IDEs/agents |
-| **Security & Sandboxing** | `OWASP/ASVS`, `kubernetes-sigs/agent-sandbox` | Testable security controls, isolated stateful agent execution |
-| **Design & UI Craft** | Mobbin MCP, 21st.dev MCP/CLI, Astryx, Hairline, Unslop, Hallmark | Licenses, design workflow integration, token/component compatibility |
-| **Marketing & Sales** | `ethanplusai/sellbird` | Lead/outreach workflows, AGPL-3.0 legal isolation options, human send gates |
-| **Customer Operations** | `helpyio/helpy`, `edmozley/freeitsm` | Ticketing, knowledge base, SLA/ITSM workflows |
+Every evaluated repository is audited against twelve verifiable criteria:
+1. Repository & Official Documentation URL
+2. Original Owner / Organization & Release History
+3. Current Maintenance Activity & Bus Factor
+4. Architecture & Technology Stack
+5. Core Features & Known Limitations
+6. Code Quality & Automated Test Coverage
+7. Dependencies & External Requirements
+8. License & Commercial Redistribution Conditions *(distinguishing Source Code, Hosted Services, and Commercial Integration)*
+9. Security Advisories, Vulnerability History & Sandbox Posture
+10. Open/Closed Issues & Community Health
+11. Historical Evolution (Git commit/tag evolution + archive references where queried)
+12. Canonical SSCorps Decision (`CONSTITUTION.md` §11): **`REUSE`** | **`ADAPT`** | **`BUILD`** | **`REJECT`**
 
-*(Expanded to 50–100 repositories selectively where primary candidates expose gaps.)*
+*(No third-party packages are installed or committed in `SSCorps` during Phase 1 research.)*
