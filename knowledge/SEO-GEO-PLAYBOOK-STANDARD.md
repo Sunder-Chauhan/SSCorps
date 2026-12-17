@@ -1,8 +1,8 @@
 # SSCorps — SEO & GEO Knowledge Playbook Standard
 
 **Document ID:** SSC-KNW-005  
-**Version:** 1.0  
-**Status:** Active Standard *(Pending Independent Review & `M3` Approval)*  
+**Version:** 1.1  
+**Status:** Draft Standard *(Pending Independent Review & `M3` Approval)*  
 **Owners:** `CMO` (SEO/GEO Department Lead) · `CQO` (Factual & Measurement Verification) · `CLO` (Compliance & Claims Review)  
 **Parent Spec:** [KNOWLEDGE-ARCHITECTURE.md](../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001` §14)  
 **Primary External Authorities Verified (`2026-12-17`):** Google Search Central (`developers.google.com`), Schema.org, Aggarwal et al. (*arXiv:2311.09735*, KDD 2024), OpenAI Crawler Docs (`platform.openai.com`)  
@@ -14,7 +14,7 @@
 SSCorps separates enduring **search & retrieval fundamentals** (information architecture, verifiable factual authority, clean HTML semantics, real user intent) from volatile **search-engine/AI-answer mechanics**:
 - **Verified Search Engine Grounding Rule (`Google Search Central`):** Google's AI features (AI Overviews / AI Mode) synthesize from Google's standard web index via RAG. Google explicitly does **not** utilize `llms.txt` files or AI-only hidden markdown pages (`verified 2026-12-17`); technical crawlability, SSR/clean HTML rendering, internal links, People-First **E-E-A-T**, and `Schema.org` parity with visible text drive both traditional SEO and Google AI visibility.
 - **Verified Generative Engine Principles (`Aggarwal et al., arXiv:2311.09735`):** Generative engines parse and retrieve passage chunks rather than whole-page keyword stuffing. Structured self-contained definitions, primary statistics, inline verifiable citations, clear tables/lists, and consistent entity naming improve AI answer-engine inclusion without relying on spam tricks.
-- **Verified Crawler Access Separation (`robots.txt`):** Treat training scrapers (`GPTBot`) independently from live search retrieval bots (`OAI-SearchBot`, `PerplexityBot`, `Googlebot`). Never accidentally block search-retrieval user agents when a client opts out of model training unless explicitly instructed (`CLO`/`CMO` sign-off).
+- **Verified Crawler Access Separation (`robots.txt`):** Treat AI model-training crawlers (`GPTBot` for OpenAI, `Google-Extended` for Google Gemini/Vertex training/grounding opt-out) independently from live search/retrieval crawlers (`OAI-SearchBot`, `PerplexityBot`, `Googlebot`). Never accidentally block search-retrieval user agents when a client opts out of model training unless explicitly instructed (`CLO`/`CMO` sign-off).
 
 ---
 
@@ -31,7 +31,7 @@ SSCorps separates enduring **search & retrieval fundamentals** (information arch
 Every SEO/GEO engagement populates structured modules following [PLAYBOOK-TEMPLATE.md](templates/PLAYBOOK-TEMPLATE.md) (`SSC-KNW-TPL-002`):
 - **Intent & Entity Research:** Informational, commercial, transactional, navigational intent mapping + canonical brand/entity disambiguation (`sameAs` links, verified company profiles).
 - **Site Architecture & Internal Linking:** Hub-and-spoke topic clusters, shallow crawl depth, descriptive anchor text, canonicalization rules, multilingual `hreflang` / regional URL hygiene.
-- **Crawlability, Indexability & CWV:** Clean HTTP status codes, XML sitemaps, `robots.txt` bot matrix (`Googlebot`, `OAI-SearchBot`, `PerplexityBot`, `GPTBot`), JS SSR/hydration verification, Core Web Vitals (`LCP`, `INP`, `CLS`).
+- **Crawlability, Indexability & CWV:** Clean HTTP status codes, XML sitemaps, `robots.txt` bot matrix (`Googlebot`, `Google-Extended`, `OAI-SearchBot`, `PerplexityBot`, `GPTBot`), JS SSR/hydration verification, Core Web Vitals (`LCP`, `INP`, `CLS`).
 - **Passage Citability & Attribution (`GEO`):** Question-scoped concise summaries, cited verifiable metrics, timestamped freshness/review badges, and authoritative third-party corroboration tracking.
 - **Measurement Framework:** Grounded strictly in observable primary analytics (Google Search Console clicks/impressions including AI search appearance where available, Bing Webmaster Tools, log/crawler analytics, structured data rich-result validators, and sampled brand-claim accuracy audits across AI answer engines).
 

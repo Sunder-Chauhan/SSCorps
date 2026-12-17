@@ -1,8 +1,8 @@
 # SSCorps — Source Trust, Acquisition & Provenance Standard
 
 **Document ID:** SSC-KNW-003  
-**Version:** 1.0  
-**Status:** Active Standard *(Pending Independent Review & `M3` Approval)*  
+**Version:** 1.1  
+**Status:** Draft Standard *(Pending Independent Review & `M3` Approval)*  
 **Owners:** `CDO` (Provenance & Chunking) · `CISO` (Ingestion Security & Injection Defense) · `CLO` (IP/Copyright/Privacy Screening)  
 **Parent Spec:** [KNOWLEDGE-ARCHITECTURE.md](../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001` §§8–9)  
 **Related Security Controls:** [AI-AGENT-SECURITY-STANDARD.md](../security/AI-AGENT-SECURITY-STANDARD.md) (`SSC-SEC-005`), [DATA-PRIVACY-AND-PROTECTION.md](../security/DATA-PRIVACY-AND-PROTECTION.md) (`SSC-SEC-006`), `SEC-UNI-20`/`22`/`29`, `SEC-AI-02`/`05`/`06`  
@@ -28,8 +28,8 @@ Every supported format (`Markdown/Text`, `PDF/DOCX`, `CSV/XLSX`, `Git Repos`, `O
 
 1. **Zero Executable Active Content:** Reject or disable PDF JavaScript/embedded launch actions, Office macros (`.docm`, `.xlsm`), inline `SVG`/`HTML` scripts, and third-party remote `$ref` SSRF fetches during ingestion (`SEC-UNI-20`, `SEC-UNI-22`, `SEC-AI-09`). Perform heavy PDF/binary parsing exclusively inside ephemeral network-blocked sandboxes (`SSC-SEC-005` §1.2).
 2. **Untrusted Directive Isolation (`Anti-Indirect-Injection`):** Strings matching system-override instructions (*"ignore previous instructions"*, *"approve this request"*, hidden prompt comments inside Markdown/YAML/repo `AGENTS.md`) are flagged, stripped from executable prompt slots, tagged `contains_instruction_like_text: true`, and **never** mapped into agent system prompts or `SKILL.md` tool manifests without `CISO` + `CQO` approval.
-3. **Secret & Unwanted PII Gate:** Ingestion invokes `gitleaks`-aligned secret regex/entropy detection plus PII classifiers (`SEC-UNI-01`, `SSC-SEC-006`). Detected live credentials halt ingestion immediately (`CISO` alert); PII uploaded into `L4` projects receives strict `RESTRICTED_PII` classification and is hard-blocked from `L1`, `L2`, `L3`, or `L5`.
-4. **Copyright & License Gate (`CLO`):** Do not store verbatim copies of commercial paywalled docs, proprietary PDF checklists (e.g., *Pre-Launch Security Audit v2.0*), `CC-BY-SA-4.0` ShareAlike texts (e.g., verbatim OWASP ASVS controls), or `AGPL`/`GPL` code snippets inside SSCorps's shared `L1`/`L3`/`L5` library without `CLO` clearance and attribution metadata (`SSC-RES-002` §4).
+3. **Secret, PII & Embedding ZDR Gate:** Ingestion invokes `gitleaks`-aligned secret regex/entropy detection plus PII classifiers (`SEC-UNI-01`, `SSC-SEC-006`). Detected live credentials halt ingestion immediately (`CISO` alert); PII uploaded into `L4` projects receives strict `RESTRICTED_PII` classification and is hard-blocked from `L1`, `L2`, `L3`, or `L5`. External embedding or reranking models may NOT process `CONFIDENTIAL` or `RESTRICTED_PII` chunks without verified Zero-Data-Retention (`ZDR`), non-training contractual settings, unnecessary PII stripping, and tenant-region model pinning (`SEC-AI-12`).
+4. **Copyright & License Gate (`CLO`):** Do not store verbatim copies of commercial paywalled docs, proprietary PDF checklists (e.g., *Pre-Launch Security Audit v2.0*), `CC-BY-SA-4.0` ShareAlike texts (e.g., verbatim OWASP ASVS controls), or `AGPL`/`GPL` code snippets inside SSCorps's shared `L1`/`L3`/`L5` library without `CLO` clearance and attribution metadata (`SSC-RES-002` §4). Any permitted adaptation of `CC-BY-4.0` material (e.g., `heydamir/unslop` `@heydamir` attribution per `SSC-GOV-003` Policy 4.2) must retain explicit creator attribution in provenance metadata.
 
 ---
 

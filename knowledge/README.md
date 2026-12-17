@@ -1,8 +1,8 @@
 # SSCorps — Knowledge & Intelligence Standards Library
 
 **Document ID:** SSC-KNW-000  
-**Version:** 1.0  
-**Status:** Active Architecture Specification *(Pending Independent Review & `M3` Approval)*  
+**Version:** 1.1  
+**Status:** Draft Architecture Specification *(Pending Independent Review & `M3` Approval)*  
 **Owners:** `CDO` (Institutional Memory & Schema) · `CAIO` (Retrieval, Humanizer & Evals) · `CLO` (Legal Registry) · `CQO` (Verification Standards)  
 **Master Architecture:** [KNOWLEDGE-ARCHITECTURE.md](../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001`)  
 **Governing Policies:** [CONSTITUTION.md](../company/CONSTITUTION.md) (`SSC-GOV-001` §§10, 12, 14, 16, 17), [AUTHORITY-MATRIX.md](../company/AUTHORITY-MATRIX.md) (`SSC-GOV-002`), [security/README.md](../security/README.md) (`SSC-SEC-000`–`010`)  
@@ -33,7 +33,7 @@ This directory contains operational schemas, provenance governance rules, lifecy
 | `SSC-KNW-TPL-001` | [KNOWLEDGE-RECORD-TEMPLATE.md](templates/KNOWLEDGE-RECORD-TEMPLATE.md) | Authoring Company (`L1`), Department (`L2`), Project (`L4`), and Candidate Pattern (`L5`) entries |
 | `SSC-KNW-TPL-002` | [PLAYBOOK-TEMPLATE.md](templates/PLAYBOOK-TEMPLATE.md) | Department SOP & Playbook template (`L3`, `anthropics/skills` `SKILL.md`-compatible progressive header) |
 | `SSC-KNW-TPL-003` | [CLAIM-VERIFICATION-TEMPLATE.md](templates/CLAIM-VERIFICATION-TEMPLATE.md) | Atomic Claim-to-Evidence independent verifier artifact (`CONFIRMED` / `SUSPECTED` / `CANNOT_VERIFY` + Abstention) |
-| `SSC-KNW-TPL-004` | [ARCHITECTURE-DECISION-RECORD.md](templates/ARCHITECTURE-DECISION-RECORD.md) | Standardized 11-field Architecture & Knowledge Decision Record |
+| `SSC-KNW-TPL-004` | [ARCHITECTURE-DECISION-RECORD.md](templates/ARCHITECTURE-DECISION-RECORD.md) | Standardized Architecture & Knowledge Decision Record (implementing `SSC-KNW-001` §20) |
 
 ---
 

@@ -1,15 +1,15 @@
 # Architecture Decision Record (`ADR`) Template
 
 **Document ID:** SSC-KNW-TPL-004  
-**Version:** 1.0  
-**Status:** Active Template  
-**Standard:** [KNOWLEDGE-ARCHITECTURE.md](../../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001` §§14, 20) · [AUTHORITY-MATRIX.md](../../company/AUTHORITY-MATRIX.md) (`SSC-GOV-002`)
+**Version:** 1.1  
+**Status:** Draft Template *(Pending Independent Review & `M3` Approval)*  
+**Standard:** [KNOWLEDGE-ARCHITECTURE.md](../../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001` §20) · [AUTHORITY-MATRIX.md](../../company/AUTHORITY-MATRIX.md) (`SSC-GOV-002`)
 
 ---
 
 - **Decision ID:** `ADR-<DOMAIN>-<NNN>`
 - **Title:** `<Short Architectural Decision Title>`
-- **Date (UTC):** `<YYYY-MM-DD>` · **Status:** `PROPOSED` | `ACCEPTED` | `SUPERSEDED` | `DEPRECATED` | `REJECTED`
+- **Date (UTC):** `<YYYY-MM-DD>` · **Decision Status:** `PROPOSED` | `ACCEPTED` | `SUPERSEDED` | `DEPRECATED` | `REJECTED` *(Maps to `KnowledgeObject.status`: `DRAFT`/`UNDER_REVIEW` -> `ACTIVE` -> `SUPERSEDED`/`DEPRECATED`/`REJECTED`)*
 - **Author (`Maker`):** `<Architect / Exec ID>`
 
 ## 1. Context

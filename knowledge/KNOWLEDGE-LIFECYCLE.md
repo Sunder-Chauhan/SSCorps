@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-KNW-004  
 **Version:** 1.0  
-**Status:** Active Standard *(Pending Independent Review & `M3` Approval)*  
+**Status:** Draft Standard *(Pending Independent Review & `M3` Approval)*  
 **Owners:** `CDO` (Lifecycle & Index Sync) · `CQO` (Verification Gate) · `CISO` (Sanitization) · `CLO` (IP/Compliance)  
 **Parent Spec:** [KNOWLEDGE-ARCHITECTURE.md](../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001` §§5, 6, 16)  
 **Related Policies:** [BACKUP-AND-DISASTER-RECOVERY.md](../security/BACKUP-AND-DISASTER-RECOVERY.md) (`SSC-SEC-009`), [DATA-PRIVACY-AND-PROTECTION.md](../security/DATA-PRIVACY-AND-PROTECTION.md) (`SSC-SEC-006`)  
@@ -18,9 +18,12 @@
 | `APPROVED` | `ACTIVE`, `DRAFT`, `REJECTED` | Owning Executive / `Human CEO` (`Tier 4` for `L1` / High-Risk `L2`–`L4`) | Staged pending `effective_from_utc`; switches to `ACTIVE` upon publish. |
 | `ACTIVE` | `SUPERSEDED`, `DEPRECATED`, `WITHDRAWN`, `ARCHIVED` | Change approval for new version (`SUPERSEDED`/`DEPRECATED`); emergency hold (`CISO`/`CLO`/`CQO`/`CEO` -> `WITHDRAWN`) | Indexed & eligible for default retrieval within authorized ACL/`RLS` scope. |
 | `DEPRECATED` | `SUPERSEDED`, `WITHDRAWN`, `ARCHIVED` | Replacement active or scheduled sunset | Retrieved with mandatory deprecation notice & replacement link. |
-| `SUPERSEDED` | `ARCHIVED` | Automatic upon newer SemVer `ACTIVE` transition | Excluded from default active search; queryable only via `VersionResolutionPort` historical audit (`as_of_utc`). |
+| `SUPERSEDED` | `WITHDRAWN`, `ARCHIVED` | Automatic `ARCHIVED` upon newer SemVer `ACTIVE`; `WITHDRAWN` if security/legal defect affects historical version | Excluded from default active search; queryable only via `VersionResolutionPort` historical audit (`as_of_utc`). |
 | `WITHDRAWN` | `ARCHIVED` *(post-purge metadata only)* | Urgent factual/security/legal invalidation (`CISO`/`CLO`/`CQO`) | **Immediately purged** from live `pgvector` embeddings & retrieval caches; active tasks referencing it alert callers. |
 | `REJECTED` | *(Terminal / Scrubbed)* | Failed verification, secret/PII leak, or license block | Never indexed; scrubbed if security/PII defect. |
+| `ARCHIVED` | *(Terminal; historical audit only)* | Retention expiry (`RET-*`) triggers final tombstone sweep | Read-only cold audit metadata; excluded from operational semantic/hybrid retrieval. |
+
+> **Three-Way Separation & Bounce-Back Invalidation:** Any `UNDER_REVIEW` -> `APPROVED` transition covering `L1`/`L3`/`L5`, security, privacy, legal, finance, `Tier 2–4`, or `CONFIRMED` scope requires `independent_verifier_id NOT IN {author_id, senior_reviewer_id}` and Assurance-on-Assurance cross-checks (`CISO <-> CQO`, `CLO -> CISO + CQO`, or `Human CEO`). Transitioning `APPROVED -> DRAFT` clears prior `approver_id`, `independent_verifier_id`, and `VER-*` references so stale approvals cannot survive rework.
 
 ---
 
@@ -40,7 +43,7 @@ When an authoritative **Layer 1 (`Company`)**, **Layer 2 (`Dept`)**, or **Layer 
 
 ## 3. Layer 4 -> Layer 5 Cross-Project Pattern Promotion, Rejection & Withdrawal
 
-1. **Extraction (`Candidate Pattern`):** Project contributor extracts generalized architecture, performance fix, UI/UX principle, support pattern, or failure lesson using `SSC-KNW-TPL-001`, retaining a **restricted private source link** inside Layer 4/CDO logs (`source_project_id` hidden from other projects).
+1. **Extraction (`Candidate Pattern`):** Project contributor extracts generalized architecture, performance fix, UI/UX principle, support pattern, or failure lesson using `SSC-KNW-TPL-001`, recording `private_source_project_ref` strictly inside a **non-exportable `CDO`/`CISO`-restricted provenance audit sub-table** (excluded from `CitationProvenancePort` and invisible to all non-`CDO`/`CISO` principals).
 2. **Confidentiality & Secret Scrub (`CISO` + `CDO`):** Verify zero client names, credentials, API keys, endpoints, proprietary formulas, business terms, or PII remain; automated regex/NER DLP + manual inspection pass required.
 3. **IP & License Clearance (`CLO`):** Confirm client contract/NDA permits generalized non-confidential pattern reuse AND no `AGPL`/`GPL`/commercial snippet taint enters Layer 5 (`SSC-RES-002`).
 4. **Independent Verification (`CQO`):** Verify the pattern actually solved a real problem with reproducible post-edit evidence (`CONFIRMED`), not unverified speculation.

@@ -8,7 +8,7 @@
 | **Version** | `1.0` |
 | **Phase** | Phase 2 — Knowledge & Intelligence Architecture (`M3` Prerequisite) |
 | **Status** | Draft Architecture Specification *(Pending Independent `CQO`/`CISO`/`CLO` Review & Human CEO `M3` Approval)* |
-| **Base Commit** | `929ea599699b261b81e29fbe76748cca7a82bc85` (`origin/main` post-PR #2) |
+| **Base Commit** | `929ea599699b261b81e29fbe76748cca7a82bc85` (`origin/main` post-PR #2; accompanied by pre-Phase-2 security housekeeping `VER-NEW-001`–`004` on branch) |
 | **Executive Owners** | `CDO` (Data, Institutional Memory & Schema Authority) · `CAIO` (AI Routing, Humanizer & Retrieval Architecture) |
 | **Independent Assurance** | `CISO` (Tenant/RLS Security) · `CLO` (Jurisdictions & IP) · `CQO` (Anti-Hallucination & Evidence Gates) |
 | **Final Approval Authority** | Human CEO (`Sunder-Chauhan`) per [AUTHORITY-MATRIX.md](company/AUTHORITY-MATRIX.md) (`SSC-GOV-002`) |
@@ -41,7 +41,7 @@ This architecture resolves those failure modes through six core design pillars:
 - Logical contract interfaces and concrete handoff boundaries for **Phase 3 (`TECHNICAL-ARCHITECTURE.md`)**.
 
 ### Explicit Non-Goals (Deferred to Phases 3–7)
-- Writing application source code, UI components, API handlers, or executable package manifests (`Part 20` restriction).
+- Writing application source code, UI components, API handlers, or executable package manifests (out-of-scope implementation guardrail; see Phase 3 handoff in Section 22).
 - Authoring executable PostgreSQL SQL DDL migration files, `pgvector` index-tuning benchmarks, or Python/TypeScript SDK implementations (Phase 3 / Phase 5).
 - Designing the full agent execution runtime, workflow DAG engine, ACID checkpoint/event-log internals, OpenTelemetry spans, Kubernetes sandboxes, or Command Center screens (Phase 3 / Phase 6 / Phase 7).
 - Populating live client project artifacts, private security audits, or customer personal data inside this public repository.
@@ -66,36 +66,60 @@ SSCorps partitions institutional knowledge into **five distinct governance scope
 | Layer | Domain Name | Primary Authority (`A`) | Confidentiality Baseline | Cross-Scope Visibility Rules | Target Depts |
 |---|---|---|---|---|---|
 | **Layer 1** | **Company Knowledge** | `Human CEO` (Constitutional/Tier 4) · `AI CEO` · Independent Triad | `PUBLIC` or `INTERNAL` | Read-only baseline visible to authorized AI employees; amendments locked under `SSC-GOV-001` §20 & `SSC-GOV-002`. | All 18 Depts |
-| **Layer 2** | **Department Knowledge** | Designated Division/Dept Exec (`CTO`, `CISO`, `CLO`, `CQO`, `CMO`, `CPO`, `CDO`, `CAIO`, `CFO`, `CHRO`, `COO`) | `INTERNAL` or `CONFIDENTIAL` | Isolated by department ACLs; e.g., Finance billing ledgers, CISO threat intel, or HR performance records are **not** globally readable across unrelated depts. | Dept-Scoped + Authorized Cross-Dept |
+| **Layer 2** | **Department Knowledge** | Designated Division/Dept Exec (`CTO`, `CISO`, `CLO`, `CQO`, `CMO`, `CPO`, `CDO`, `CAIO`, `CFO`, `CHRO`, `COO`) | `INTERNAL` or `CONFIDENTIAL` *(Zero `RESTRICTED_PII`)* | Isolated by department ACLs; operational HR personnel files, finance tax/banking records, and support requestor PII stay in encrypted operational tables outside readable `L2` knowledge docs. | Dept-Scoped + Authorized Cross-Dept |
 | **Layer 3** | **SOP & Playbook Knowledge** | Owning Dept Head (`A`) + `CQO`/`CISO`/`CLO` Gate (`V`) | `INTERNAL` | Portable task workflows (`SKILL.md` convention adapted from `anthropics/skills`); readable by cleared roles (`allowed_tools` / `knowledge_dependencies`), editable only via PR/approval workflow. | Cross-Functional Execution |
-| **Layer 4** | **Project Knowledge** | Project `CPO`/`CTO`/`COO` (`A`) + `CISO`/`CLO` (`V`) + Client Boundary | `CONFIDENTIAL` or `RESTRICTED / PII` | Strictly tenant/project partitioned (`tenant_id` + `project_id` + `RLS`). Zero cross-project read (`cross_tenant_read: false`); archival & deletion cascades strictly enforced. | Assigned Project Squad Only |
-| **Layer 5** | **Cross-Project Pattern Library** | `CDO` (`A`) + `CISO` (scrub) + `CLO` (IP/license) + `CQO` (verify) | `INTERNAL` *(Zero Client Secrets/PII)* | Reusable sanitized patterns promoted explicitly from Layer 4; stores internal private source-project back-ref behind restricted `CDO`/`CISO` audit ACLs only. | Company-Wide Reuse |
+| **Layer 4** | **Project Knowledge** | Project `CPO`/`CTO`/`COO` (`A`) + `CISO`/`CLO` (`V`) + Client Boundary | `CONFIDENTIAL` or `RESTRICTED_PII` | Strictly tenant/project partitioned (`tenant_id` + `project_id` + `RLS`). Zero cross-project read (`cross_tenant_read: false`); archival & deletion cascades strictly enforced; downgrades below `CONFIDENTIAL` require `CISO` + `CLO` + Client/`Human CEO` sign-off. | Assigned Project Squad Only |
+| **Layer 5** | **Cross-Project Pattern Library** | `CDO` (`A`) + `CISO` (scrub) + `CLO` (IP/license) + `CQO` (verify) | `INTERNAL` *(Zero Client Secrets/PII)* | Reusable sanitized patterns promoted explicitly from Layer 4; `private_source_project_ref` stored strictly in non-exportable `CDO`/`CISO` audit sub-table excluded from `CitationProvenancePort` & external outputs. | Company-Wide Reuse |
 
 ### Cross-Department & Organizational Breadth
-Layer 2 & Layer 3 explicitly structure first-class knowledge workspaces for **every** non-engineering and engineering discipline (`SSC-ORG-003`):
-- **Technology, Research & Design:** Research OSINT cards, Software Engineering standards (`knip`, `jscpd`, `madge`), Architecture Decision Records, DevOps IaC baselines, Product Management PRDs, UI/UX Astryx/Hallmark/Unslop design tokens.
+Layer 2 & Layer 3 explicitly structure first-class knowledge workspaces for **every** SSCorps constitutional department (`SSC-ORG-003`):
+- **Executive & Strategic Governance:** Executive Management (`AI CEO` coordination briefs, OKR charters, escalation histories under Human CEO `Tier 4` boundaries).
+- **Technology, AI, Data & Design:** Research & OSINT cards, AI & ML model evaluation rubrics/prompt-safety baselines (`CAIO`), Software Engineering standards (`knip`, `jscpd`, `madge`, ADRs), Product Management PRDs, UI/UX `Astryx` design tokens, `Hallmark` aesthetic principles, `Hairline` interactive figures, and `Unslop` visual anti-slop cleanup workflows (`CC-BY-4.0` `@heydamir`), Data & Knowledge Management lineage/catalog standards (`CDO`), and DevOps IaC baselines.
 - **Independent Assurance:** `CISO` Threat Models & SecOps advisories (private risk registers segregated per `.gitignore`), `CLO` Jurisdiction & Licensing Registry, `CQO` Anti-Hallucination & Benchmark Rubrics.
 - **Growth, Operations & Corporate Services:** CMO Brand Positioning, SEO & GEO Playbooks, Sales/BD qualification & LAARC objection playbooks (with `AGPL-3.0` Sellbird boundary guards), Finance/FinOps cost models, CHRO AI Employee Specifications & SOP evaluation packs, Customer Support triage runbooks, and Technical Writing style guides.
 
+### Canonical 18-Department Slug Registry & Layer 2 Access Partition Matrix (`SSC-ORG-003`)
+
+| `department_id` | Constitutional Department (`SSC-ORG-003`) | Owner (`A`) | L2 Max Confidentiality | Cross-Dept Default Read & Non-Project PII Boundary |
+|---|---|---|---|---|
+| `dept-01-executive-management` | Executive Management | `AI CEO` / `Human CEO` | `CONFIDENTIAL` | Executive memos restricted to Executives; operational approvals audited separately. |
+| `dept-02-research-osint` | Research & Open Source Intelligence | `CTO` / `CAIO` | `INTERNAL` | Repository & vendor audit cards readable across Tech/Assurance; license flags escalate to `CLO`. |
+| `dept-03-ai-ml` | Artificial Intelligence & Machine Learning | `CAIO` | `CONFIDENTIAL` | Model routing/eval rubrics shared via `L3` SOPs; raw training/eval prompt sets restricted (`CISO` reviewed). |
+| `dept-04-software-engineering` | Software Engineering | `CTO` | `INTERNAL` | Engineering standards & patterns open to Tech/Assurance; repo secrets never stored in `L2`. |
+| `dept-05-product-management` | Product Management | `CPO` | `INTERNAL` | Product templates open internally; client product specifics belong strictly in `L4_project`. |
+| `dept-06-ui-ux-design` | UI/UX & Design Intelligence | `CPO` | `INTERNAL` | Design system guidance (`Astryx`/`Hallmark`/`Hairline`/`Unslop`) shared across frontend/growth squads. |
+| `dept-07-cybersecurity` | Cybersecurity | `CISO` | `CONFIDENTIAL` | Security standards open as `L1`/`L3`; active threat intel & private risk registers restricted (`CISO` + `Human CEO` only; excluded from public repos). |
+| `dept-08-legal-compliance` | Legal & Compliance | `CLO` | `CONFIDENTIAL` | Legal baselines & license matrices (`SSC-KNW-006`) restricted for edits; privileged counsel opinions `CLO` + `Human CEO` only. |
+| `dept-09-qa-verification` | Quality Assurance & Verification | `CQO` | `CONFIDENTIAL` | Rubrics readable across depts; active `VER-*` audit workpapers tamper-locked to `CQO` + Assurance. |
+| `dept-10-marketing-growth` | Marketing & Growth | `CMO` | `INTERNAL` | Brand & positioning guides shared with Product/Sales/Writing; campaign analytics exclude external subscriber PII. |
+| `dept-11-seo-geo` | SEO & GEO | `CMO` | `INTERNAL` | Playbooks (`SSC-KNW-005`) readable by Growth/Writing/Eng; client Search Console exports stay in `L4_project`. |
+| `dept-12-sales-bd` | Sales & Business Development | `CMO` / `COO` | `CONFIDENTIAL` | Generic playbooks open to Sales; live prospect contact data/PII resides strictly in isolated CRM/Sellbird tables outside `L2` docs. |
+| `dept-13-finance-accounting` | Finance & Accounting | `CFO` | `CONFIDENTIAL` | Cost/budget SOPs readable by Execs; banking, tax, invoice & payroll PII strictly isolated in Finance DB outside `L2` docs. |
+| `dept-14-hr-ai-talent` | Human Resources & AI Employee Mgmt | `CHRO` | `CONFIDENTIAL` | AI Employee role charter templates open; human employee PII & performance files strictly in encrypted HR store outside `L2` docs. |
+| `dept-15-data-knowledge` | Data, Database & Knowledge Management | `CDO` | `CONFIDENTIAL` | Schema, provenance & deletion standards (`SSC-KNW-*`) shared globally; tombstone hashes & `L5` private provenance table restricted (`CDO`/`CISO`). |
+| `dept-16-devops-infrastructure` | DevOps & Infrastructure | `CTO` | `CONFIDENTIAL` | Hardened IaC templates open to Eng/Sec; cloud credentials, IAM state & prod network maps restricted (`CTO`/`CISO`). |
+| `dept-17-customer-support` | Customer Support & Client Success | `COO` | `INTERNAL` | Generalized troubleshooting runbooks open; customer ticket PII & live transcripts isolated per-tenant in Support/L4 DB outside `L2`. |
+| `dept-18-documentation-writing` | Documentation & Technical Writing | `CPO` / `COO` | `INTERNAL` | Editorial guides shared organization-wide; draft release notes coordinate with `CPO`/`CMO`/`CQO` prior to external publish. |
+
 ### Layer 2 Standard Department Workspace Contract
-Every department space inside Layer 2 must explicitly register: (1) **Ownership & Role ACLs** (Department Exec Accountable; distinct `maker` / `senior_reviewer` write scopes vs external read blocks), (2) **Department KPIs & Service-Level Expectations** (tracked in `SSC-ORG-003`), (3) **Approved Templates** (PRDs, ADRs, runbooks, outreach decks), (4) **Interdepartmental Handoff Interfaces** (exact entry/exit artifacts between Product -> Engineering -> Security/Legal/QA -> DevOps/Ops), (5) **Escalation Paths**, and (6) **Cross-Department Access Matrix** enforcing least-privilege walls around Finance, HR, Legal, and CISO records.
+Every department space inside Layer 2 must explicitly register: (1) **Ownership & Role ACLs** (Department Exec Accountable; distinct `maker` / `senior_reviewer` write scopes vs external read blocks; explicit role IDs only, zero wildcard globs), (2) **Department KPIs & Service-Level Expectations** (tracked in `SSC-ORG-003`), (3) **Approved Templates** (PRDs, ADRs, runbooks, outreach decks), (4) **Interdepartmental Handoff Interfaces** (exact entry/exit artifacts between Product -> Engineering -> Security/Legal/QA -> DevOps/Ops), (5) **Escalation Paths**, and (6) **Cross-Department Access Matrix** enforcing least-privilege walls and separating non-project operational PII out of readable Layer 2 docs.
 
 ### Layer 3 Standard Playbook Schema & Governance
 Every operational SOP/playbook uses [knowledge/templates/PLAYBOOK-TEMPLATE.md](knowledge/templates/PLAYBOOK-TEMPLATE.md) (`SSC-KNW-TPL-002`), compatible with the progressive-disclosure metadata convention of `anthropics/skills` (`ADAPT` per `SSC-RES-001`):
-- **Required Fields:** Unique Playbook ID (`PBK-<DEPT>-<NNN>`), Name & Purpose, Scope, Applicable Roles/Departments, Preconditions, Required Inputs, Step-by-Step Procedure, Expected Output, Verification Criteria, Failure Handling, Escalation Rules, Required Approvals (`Tier 0–4`), Applicable Jurisdiction & Technology Stack, Version, Author, Approver, Last-Reviewed Date, Next-Review Date.
-- **Governance Rule:** Playbooks move strictly through `DRAFT -> UNDER_REVIEW (Dept Lead) -> INDEPENDENT_CHECK (CISO/CLO/CQO per impact) -> APPROVED -> ACTIVE`. Deprecation marks a playbook `DEPRECATED` with a replacement `PBK-*` target and grace date; `WITHDRAWN` revokes index visibility immediately when unsafe or legally invalid.
+- **Required Fields:** Unique Playbook ID (`SSC-SOP-<DEPT>-<NNN>`), Name & Purpose, Scope, Applicable Roles/Departments *(exact role identifiers only, no globs)*, Preconditions, Required Inputs, Step-by-Step Procedure, Expected Output, Verification Criteria, Failure Handling, Escalation Rules, Required Approvals (`Tier 0–4`), Applicable Jurisdiction & Technology Stack, Version, Author, Senior Reviewer, Independent Verifier, Approver, Last-Reviewed Date, Next-Review Date.
+- **Governance Rule:** Playbooks transition strictly through the canonical lifecycle: `DRAFT -> UNDER_REVIEW (Dept Senior Reviewer + Independent CISO/CLO/CQO Check per scope) -> APPROVED -> ACTIVE`. Deprecation marks a playbook `DEPRECATED` with a replacement `SSC-SOP-*` target and grace date; `WITHDRAWN` revokes index visibility immediately when unsafe or legally invalid.
 
 ### Layer 4 Project Workspace & Isolation Contract
 Every client/internal engagement receives an isolated Layer 4 space bound to verified `tenant_id` + `project_id` UUIDs:
 - **Traceable Artifacts:** Links objectives, PRDs, ADRs, schemas, API specs, design tokens, meeting decisions, test logs, risks, and deliverables via immutable parent/child graph links.
-- **Draft vs. Approved Segregation:** Default operational execution consumes `APPROVED`/`ACTIVE` project specs only; `DRAFT` items display explicit unapproved warnings and cannot drive production deploys.
+- **Draft vs. Approved Segregation:** Default operational execution consumes `APPROVED`/`ACTIVE` project specs only; `DRAFT` items display explicit unapproved warnings and cannot drive production deploys. Downgrading any Layer 4 object below `CONFIDENTIAL` requires joint `CISO` + `CLO` + Client/`Human CEO` sign-off.
 - **Project Closure, Archival & Deletion:** Completed engagements transition either to encrypted read-only `ARCHIVED` state per retention contract or execute end-to-end erasure (`DeletionRevocationPort`).
 
 ### Layer 5 Cross-Project Promotion, Rejection & Withdrawal Workflow
 No automated cron job or agent may silently copy Layer 4 content into Layer 5. Promotion follows six hard gates (detailed in [knowledge/KNOWLEDGE-LIFECYCLE.md](knowledge/KNOWLEDGE-LIFECYCLE.md)):
 `Project Knowledge (Layer 4) -> Candidate Pattern Extraction (Maker) -> PII/Secret/Proprietary Sanitization (CISO/CDO) -> License & Contractual Reuse Clearance (CLO) -> Independent Utility & Accuracy Verification (CQO) -> Publication (ACTIVE in Layer 5)`.
-- **Rejection:** Patterns containing client business secrets, PII, `AGPL`/`GPL` contamination, or unverified claims transition to `REJECTED` with logged rationale and are scrubbed from staging queues.
-- **Correction & Withdrawal:** Discovered flaws trigger a versioned superseding pattern or immediate transition to `WITHDRAWN`, purging downstream vector caches and notifying active dependent projects without force-overwriting active project baselines.
+- **Non-Exportable Source Linkage:** During Step 1, `private_source_project_ref` is recorded **strictly inside a restricted `CDO`/`CISO`-only provenance audit sub-table**; `L5` knowledge objects retrieved by operational teams or external outputs NEVER expose `private_source_project_ref` or client identity via `CitationProvenancePort`.
+- **Rejection & Correction:** Patterns containing client business secrets, PII, `AGPL`/`GPL` contamination, or unverified claims transition to `REJECTED` with logged rationale and are scrubbed from staging queues. Discovered flaws trigger a versioned superseding pattern or immediate transition to `WITHDRAWN`, purging downstream vector caches and notifying active dependent projects without force-overwriting active project baselines.
 
 ---
 
@@ -108,27 +132,27 @@ Every knowledge artifact persisted or indexed inside SSCorps implements the cano
 2. `knowledge_type` (`constitution`, `policy`, `standard`, `sop_playbook`, `adr`, `architecture_spec`, `prd`, `research_audit`, `threat_model_ref`, `legal_instrument`, `seo_geo_playbook`, `project_artifact`, `cross_project_pattern`, `claim_verification`)
 3. `knowledge_layer` (`L1_company` | `L2_department` | `L3_playbook` | `L4_project` | `L5_cross_project_pattern`)
 4. `parent_id` & `relationship_links` (`supersedes`, `superseded_by`, `derived_from`, `implements`, `contradicts`, `scoped_to`)
-5. `department_id` (1–18 per `SSC-ORG-003`, or `global`)
-6. `tenant_id` & `project_id` (`NULL` for global/company/layer-5; mandatory UUID for Layer 4)
+5. `department_id` (`dept-01-executive-management`..`dept-18-documentation-writing` per `SSC-ORG-003`, or `global`)
+6. `tenant_id`, `project_id` & restricted `private_source_project_ref` (`tenant_id: null` & `project_id: null` required on `L1`/`L2`/`L3`/`L5`; both non-null UUIDs on `L4_project`; `private_source_project_ref` stored exclusively in non-exportable `CDO`/`CISO` audit sub-table for `L5`)
 7. `owner_role` (Executive or Dept Owner accountable)
 8. `author_id` (`maker` human or registered AI Employee ID)
-9. `approver_id` (Distinct reviewer/executive/Human CEO identity; never equal to `author_id` for critical docs)
+9. `senior_reviewer_id`, `independent_verifier_id` & `approver_id` *(enforcing strict 3-way separation `independent_verifier_id NOT IN {author_id, senior_reviewer_id}`, Assurance-on-Assurance cross-checks, and bounce-back clearing on `APPROVED -> DRAFT`)*
 10. `source_references` (Structured URI, repo SHA, legal citation, version, checked date)
 11. `source_trust_level` (`T1_CONSTITUTIONAL` .. `T6_UNTRUSTED_EXTERNAL`)
 12. `evidence_classification` (`CONFIRMED` | `SUSPECTED` | `CANNOT_VERIFY`)
-13. `confidentiality_classification` (`PUBLIC` | `INTERNAL` | `CONFIDENTIAL` | `RESTRICTED_PII` — aligned with `SSC-SEC-006`)
-14. `applicable_roles` (Allowlist of RBAC/ABAC roles permitted to retrieve)
+13. `confidentiality_classification` (`PUBLIC` | `INTERNAL` | `CONFIDENTIAL` | `RESTRICTED_PII` — aligned with `SSC-SEC-006`; `L1`/`L3`/`L5` cap at `INTERNAL`; `L2` forbids `RESTRICTED_PII`; `L4` downgrades below `CONFIDENTIAL` gated by `CISO` + `CLO` + Client/`Human CEO`)
+14. `applicable_roles` (Explicit allowlist of exact normalized RBAC/ABAC roles or governed ABAC group keys — wildcard/glob syntax `*`/`?` forbidden)
 15. `jurisdiction_scope` & `locale` (e.g., `["IN", "EU"]`, `"en-US"`)
 16. `technology_applicability` (Stack tags, e.g., `["postgresql", "nextjs", "python"]` or `["agnostic"]`)
-17. `tags` & `domain_metadata` (Structured taxonomy labels)
+17. `tags` & `domain_metadata` (Structured taxonomy labels + subtype validated attributes, e.g., `SSC-SOP-*` playbook fields or `SSC-KNW-002` §3.2 legal fields)
 18. `version` (Semantic `MAJOR.MINOR.PATCH` immutable snapshot)
-19. `status` (Strict lifecycle enum below)
+19. `status` & `revalidation_status` (Strict 9-state lifecycle enum below + `CURRENT` | `REQUIRED` | `EXPIRED`)
 20. `created_at_utc` & `updated_at_utc`
 21. `effective_from_utc` & `effective_until_utc` *(mandatory on time-bound rules/exceptions)*
 22. `last_reviewed_utc` & `next_review_due_utc`
 23. `expiry_policy` (`hard_stop_block` | `downgrade_to_cannot_verify` | `review_alert_only`)
 24. `retention_policy` & `deletion_status` (`active` | `pending_erasure` | `tombstoned_deleted`)
-25. `access_control_ref` (RBAC/ABAC + PostgreSQL RLS policy identifier)
+25. `access_control_ref` (Exact RBAC/ABAC + PostgreSQL RLS policy identifier, no globs/wildcards)
 26. `provenance_audit_trail` (Hash chain / immutable event ID linking author, diffs, verifications, and approvals)
 
 ### 6.2 Nine Lifecycle States
@@ -209,8 +233,8 @@ Ingestion enforces a deterministic **14-stage pipeline** covering Markdown/text,
 6. **Metadata Identification:** Populate mandatory object fields (`department_id`, `tenant_id`, `project_id`, `jurisdiction_scope`, `technology_applicability`, `effective_dates`).
 7. **Classification & Access Tagging:** Bind `confidentiality_classification` and `access_control_ref` (`RLS` scopes).
 8. **Deduplication:** Check SHA-256 exact match + near-duplicate semantic similarity within the *same* tenant/layer scope to prevent redundant drift without merging across isolated projects.
-9. **Structure-Aware Chunking & Semantic Prep:** Split along section boundaries preserving headings, table integrity, code blocks, and invariant citation spans (`parent_doc_hash` + `chunk_index`).
-10. **Provenance & Citation Linking:** Bind each chunk to its immutable `knowledge_id` + `version` + `source_reference`.
+9. **Structure-Aware Chunking & Semantic Prep:** Split along section boundaries preserving headings, table integrity, code blocks, and invariant citation spans (`parent_doc_hash` + `chunk_index` + `chunk_schema_version`), enforcing `SEC-AI-12` pre-embedding `ZDR`/non-training/PII-scrub/regional pinning gates before any vector generation.
+10. **Provenance & Citation Linking:** Bind each chunk to its immutable `knowledge_id`, `version`, `embedding_model_id`, and `source_reference`, plus safety flag `contains_instruction_like_text` so retrieved text stays strictly data-framed.
 11. **Review & Approval Gate:** Apply role-appropriate gate (`DRAFT -> UNDER_REVIEW -> APPROVED`) — high-trust/external legal/SOP items require independent verification (`CQO`/`CISO`/`CLO`) before publication.
 12. **Atomic Index Publication:** Transactionally publish relational row + `pgvector` embeddings under active `RLS` partition inside PostgreSQL (`SSC-RES-001` §2.2).
 13. **Change & Expiry Monitoring:** Schedule URL/version hash diffs (`research` / `legal` / `vendor` feeds) and review-date reminders (`next_review_due_utc`).
@@ -224,7 +248,7 @@ Retrieval operates strictly via the provider-independent **`RetrievalAdapter`** 
 
 ### 10.1 Pre-Retrieval Zero-Trust Enforcement (`Non-Negotiable`)
 - **Authorization First:** Before executing full-text (`tsvector`/BM25) or vector (`pgvector` HNSW/IVFFlat) lookup, the caller's verified server session supplies `{actor_id, actor_role, department_id, authorized_tenant_ids, authorized_project_ids, clearance_tier}` via server-side context—never trusting client-provided filter strings.
-- **Database RLS & Parameterized Predicates:** PostgreSQL applies `SET LOCAL app.current_tenant_id = ...` + `RLS` policies **inside the index scan transaction** (`SSC-SEC-004` §1.3), ensuring unauthorized `L4` projects or `L2` confidential departments never yield embeddings, vector distances, document titles, counts, or metadata snippets.
+- **Database RLS & Parameterized Predicates:** PostgreSQL applies `SET LOCAL app.tenant_id = ...`, `app.department_id = ...`, `app.actor_role = ...`, and `app.clearance = ...` + `RLS` policies **inside the index scan transaction** (`SSC-SEC-004` §1.3; reset strictly on transaction exit/pool checkout), ensuring unauthorized `L4` projects or `L2` confidential departments never yield embeddings, vector distances, document titles, counts, or metadata snippets.
 - **No Delimiter Prefix Keys:** Vector rows partition strictly via structured `UUID` columns (`tenant_id`, `project_id`, `layer`, `department_id`) and explicit SQL predicates—never `tenant:project` concatenated strings (`CVE-2026-116575` / `CVE-2026-71433`).
 
 ### 10.2 Multi-Stage Retrieval & Authority Selection Flow
@@ -244,14 +268,14 @@ Retrieval operates strictly via the provider-independent **`RetrievalAdapter`** 
 Any permission revocation, user offboarding (`CVE-2026-132254`), project archival, or document `WITHDRAWN`/erasure event invalidates retrieval caches immediately via event bus + synchronous `pgvector` row deletion (`status != 'ACTIVE'`), preserving real-time deletion and revocation semantics.
 
 ### 10.4 Structured Metadata Filtering & Retrieval Evaluation
-- **Scoped Metadata Predicates:** Pre-retrieval filters restrict candidates cleanly by `jurisdiction_scope`, `technology_applicability`, `knowledge_type`, `department_id`, and temporal validity (`effective_from_utc <= now() < effective_until_utc`) alongside mandatory `RLS` identity checks.
+- **Scoped Metadata Predicates:** Pre-retrieval filters restrict candidates cleanly by `jurisdiction_scope`, `technology_applicability`, `knowledge_type`, `department_id`, `deletion_status = 'active'`, and `NULL`-safe temporal validity (`effective_from_utc <= now() AND (effective_until_utc IS NULL OR effective_until_utc > now())`) alongside mandatory `RLS` identity checks.
 - **Retrieval Quality Evaluation:** `CAIO` and `CQO` evaluate golden benchmark query sets across Layers 1–5 measuring Precision@K, Recall@K, MRR, citation accuracy, abstention precision, and `0`-leakage negative cross-tenant assertions (`Phase 8 M7`).
 
 ---
 
 ## 11. Institutional Knowledge vs. Runtime Memory Boundaries
 
-SSCorps strictly prevents conflating **organizational knowledge (Parts 3–6)** with **ephemeral or task execution runtime memory (`CONSTITUTION.md` §10)**.
+SSCorps strictly prevents conflating **organizational knowledge (Sections 5–10)** with **ephemeral or task execution runtime memory (`CONSTITUTION.md` §10)**.
 
 | Store Category | Nature & Mutability | Persistence Mechanism (`SSC-RES-001`) | Authoritative Governance Rule |
 |---|---|---|---|
@@ -268,7 +292,7 @@ SSCorps strictly prevents conflating **organizational knowledge (Parts 3–6)** 
 
 ## 12. Humanizer Engine
 
-The Humanizer Engine (`CONSTITUTION.md` §12, `CAIO` architecture ownership, `CQO` fidelity assurance) ensures external and human-facing SSCorps outputs read with clear, natural, human-crafted authority—free of generic AI cadence, filler transitions, decorative emojis, and vague hype—across all **11 authorized output domains**: Technical Documentation, Business Proposals, Emails, Client Communication, Marketing Copy, Product Descriptions, Research Reports, Legal/Compliance Drafts *(post-legal verification)*, Executive Reporting, Customer Support Replies, and Authorized Creative Writing.
+The Humanizer Engine (`CONSTITUTION.md` §12, `CAIO` architecture ownership, `CQO` fidelity assurance) ensures external and human-facing SSCorps outputs read with clear, natural, human-crafted authority—free of generic AI cadence, filler transitions, decorative emojis, and vague hype—across all **11 authorized output domains**: Technical Documentation, Business Proposals, Emails, Client Communication, Marketing Copy, Product Descriptions, Research Reports, Working Legal/Compliance Narrative Summaries *(pre-counsel-freeze drafts only; final legal documents remain frozen verbatim unless `CLO` + Qualified Counsel explicitly approve post-Humanizer prose)*, Executive Reporting, Customer Support Replies, and Authorized Creative Writing.
 
 ### 12.1 Ten-Stage Processing Pipeline
 1. **Input & Intent Analysis:** Identify source `knowledge_type`, factual anchors, and communicative goal.
@@ -279,12 +303,12 @@ The Humanizer Engine (`CONSTITUTION.md` §12, `CAIO` architecture ownership, `CQ
 6. **Factual-Fidelity Preservation:** Lock immutable entities (numbers, metrics, currency, API symbols, commit SHAs, file paths, dates, statutory section numbers) in an extracted invariance manifest prior to rewriting prose.
 7. **Technical / Legal / Security Invariance Check:** Programmatic & second-pass diff verification proving zero weakened warnings, altered disclaimers, dropped conditions, or omitted limitations.
 8. **Citation & Evidence Preservation:** Verify every citation pointer (`[ref]`, `SSC-*`, `CVE-*`, URL) and evidence label (`CONFIRMED`, `SUSPECTED`, `CANNOT_VERIFY`) survives intact and attached to its exact claim.
-9. **Final Verification:** Execute automated invariance check + `CQO` verifier inspection on high-impact outputs; fail closed back to unhumanized/literal structured output if any immutable token alters.
+9. **Final Verification & Post-Humanizer `CQO` Gate:** Execute deterministic AST/number/citation invariance diffing **plus mandatory independent `CQO` verifier check** on all high-impact outputs before release; fail closed back to unhumanized/literal structured output if any immutable token alters.
 10. **Human Approval Gate:** Enforce `Tier 3–4` Human CEO / Authorized Admin approval prior to sending external client proposals, outreach campaigns, legal notices, or public statements.
 
 ### 12.2 Non-Negotiable Restriction & Disable Zones
 - **Strictly Prohibited Artifacts:** Humanizer rewriting MUST be **bypassed (disabled)** on:
-  - Raw security audit findings (`AUDIT.md`), `CVE`/`GHSA` proof details, and risk-register descriptions.
+  - Raw security audit findings (`AUDIT.md`), independent verification reports (`VER-*`), risk acceptances (`RA-*`), security exceptions (`EXC-*`), incident reports (`INC-*`), `CVE`/`GHSA` proof details, and risk-register descriptions.
   - Verbatim legal statutes, quoted contractual clauses, regulatory filings, and privacy consent wording after legal counsel freeze.
   - Mathematical formulas, financial calculations, code blocks, CLI outputs, and machine-readable JSON/YAML schemas or OpenAPI contracts.
 - **Authority Rule:** Humanized text **never** becomes an independent authoritative knowledge source merely because its prose reads well (`AUTHORITATIVE_TRUTH = original source only`).
@@ -311,9 +335,10 @@ The Verification Engine (`CONSTITUTION.md` §17, `CQO` ownership) operationalize
 10. **Verification Verdict Synthesis:** Emit structured audit manifest via [CLAIM-VERIFICATION-TEMPLATE.md](knowledge/templates/CLAIM-VERIFICATION-TEMPLATE.md) (`SSC-KNW-TPL-003`).
 
 ### 13.2 Mandatory Verification Separation & Ten Verification Methods
-SSCorps strictly enforces:
-**`Maker -> Senior Reviewer -> Independent Verifier -> Assurance Gate (CISO/CLO/CQO) -> Human Approval (if Tier 4)`**.
-- **True Execution Independence:** Merely switching LLM model vendors (`Provider A` Maker -> `Provider B` Verifier) inside the same contaminated context window **does NOT guarantee independence**. The **Independent Verifier** must run in a clean isolated session/context with **zero shared authorship history**, **read-only raw access** to original primary sources/tool logs (never accepting Maker summaries on faith), and independent re-execution capability.
+SSCorps strictly enforces 3-way separation:
+**`Maker -> Senior Reviewer -> Independent Verifier (NOT IN {Maker, Senior Reviewer}) -> Assurance Gate (CISO/CLO/CQO) -> Human Approval (if Tier 4)`**.
+- **Assurance-on-Assurance Rule:** When an Assurance office (`CISO`, `CLO`, or `CQO`) authors a deliverable as `Maker`, independent verification MUST be performed by a different Assurance office (`CISO <-> CQO`, `CLO -> CISO + CQO`) or `Human CEO`—no assurance office may self-certify its own deliverables.
+- **True Execution Independence & Raw-Deliverable Decomposition:** Merely switching LLM model vendors (`Provider A` Maker -> `Provider B` Verifier) inside the same contaminated context window **does NOT guarantee independence**. The **Independent Verifier** must run in a clean isolated session/context with **zero shared authorship history**, execute **independent atomic claim decomposition directly from the raw deliverable and unedited tool outputs** *(never trusting a `Maker`-supplied claim list alone)*, inspect primary sources directly, and perform independent re-execution where applicable.
 - **Ten Supported Verification Methods:** (1) Source-to-Claim Lexical Cross-Check, (2) Live URL/DOIs/Advisory Citation Resolution, (3) Temporal/Version Validity Audit, (4) Deterministic Numerical/Financial Re-Computation, (5) Post-Edit Build/Test/Scan Execution Inspection, (6) AST/Symbol/Repo Path Verification, (7) Primary Statute/Regulatory Portal Lookup + Human Counsel Escalation, (8) Cross-Document Consistency Matrix, (9) Independent Peer Domain Review (`CTO`/`CAIO`/`CMO` pods), (10) Human Subject-Matter Expert Sign-Off (`Tier 4`).
 - **Honest Posture Ban:** SSCorps explicitly forbids claiming `"0% hallucination"` or `"100% accuracy"`; all reports state exact checked scope, unverified gaps (`CANNOT_VERIFY`), and executed verification methods.
 
@@ -326,7 +351,7 @@ SSCorps governs search and generative answer visibility through [knowledge/SEO-G
 ### 14.1 Core Principles & Primary-Verified Mechanics
 1. **Standard Index Grounding First (`Google Search Central`):** Per verified Google Search documentation (`developers.google.com`, checked `2026-12-17`), Google's AI search experiences (AI Overviews / AI Mode) pull directly via RAG from the standard web index—Google does **not** use `llms.txt` or special AI-only markup. Foundational crawlability, clean HTML rendering, internal link architecture, People-First **E-E-A-T**, and Core Web Vitals remain mandatory for both SEO and GEO.
 2. **Generative Engine Passage Density (`Aggarwal et al., arXiv:2311.09735`):** Academic evaluation demonstrates generative engines retrieve and cite passage chunks rather than whole-page keyword stuffing; concise factual definitions, primary data statistics, inline verifiable citations, and unambiguous entity structure materially improve answer-engine citation quality without false manipulation.
-3. **Crawler Governance (`robots.txt` Separation):** Distinguish model-training scrapers (e.g., `GPTBot`) from live search/retrieval crawlers (`OAI-SearchBot`, `PerplexityBot`, `Googlebot`), allowing clients to opt out of foundation training while permitting real-time answer retrieval where authorized.
+3. **Crawler Governance (`robots.txt` Separation):** Distinguish model-training controls (`GPTBot`, `Google-Extended` for Gemini grounding/training opt-out) from live search/retrieval crawlers (`OAI-SearchBot`, `PerplexityBot`, `Googlebot`), allowing clients to opt out of foundation model training while permitting real-time answer retrieval where authorized.
 4. **Structured Data Integrity:** `Schema.org` markup (`Organization`, `Product`, `Article`, `FAQPage`, `BreadcrumbList`, `LocalBusiness`) must exactly match visible rendered HTML page text; CMS template mismatches between schema and rendered text degrade trust signals.
 5. **Measurement Over Unfounded Guarantees:** Track **observable metrics** (Google Search Console impressions/clicks including AI feature performance, Bing Webmaster Tools, structured data validation errors, crawl coverage, referral logs, sampled brand citation accuracy audits)—**never promise guaranteed #1 rankings or guaranteed AI citations**.
 6. **Zero Spam & Anti-Manipulation Ban:** Strictly prohibit scaled unedited AI content abuse, deceptive statistical/citation fabrication targeting AI grounding, cloaking, doorway pages, fake reviews, and link schemes (`Google Search Spam Policies`).
@@ -353,10 +378,10 @@ Controlled under `CLO` authority via [knowledge/LEGAL-KNOWLEDGE-GOVERNANCE.md](k
 |---|---|---|---|
 | **India *(First-Class Baseline)*** | **DPDP Act 2023** (`No. 22 of 2023`); **DPDP Rules 2025** (`G.S.R. 846(E)`, MeitY Nov 13, 2025); **IT Act 2000** (§70B, §43A repeal transition); **CERT-In Directions 2022**; **Consumer Protection Act 2019 & E-Commerce Rules 2020 + CCPA Dark Patterns Guidelines 2023**; **TRAI TCCCPR 2018** | DPDP Rules 2025 staggered rollout (`Rule 1`): Phase 1 (`Rules 1, 2, 17–21` — DPBI setup) effective **Nov 13, 2025**; Phase 2 (`Rule 4` — Consent Managers) effective **Nov 13, 2026**; Phase 3 (`Rules 3, 5–16, 22, 23` — notice, security safeguards, children's consent, Data Principal rights, 72h breach notice) effective **May 13, 2027**. **CERT-In Directions (2022)** require **6-hour** incident reports, **180-day** Indian ICT log retention, and NIC/NPL NTP sync (separate from DPDP 72h). Dark Patterns ban & TRAI DLT consent/DND apply to UX/outreach. | `CLO` + `CDO` + `CISO` + `CMO` + **Human Counsel** |
 | **European Union (`EU/EEA`)** | **GDPR** (`Reg. (EU) 2016/679`); **ePrivacy Directive** (`2002/58/EC`); **EU AI Act** (`Reg. (EU) 2024/1689`) | GDPR operational since May 2018 (lawful basis, 72h supervisory breach notice, Art. 15–22 DSAR, Art. 28 DPA, Chapter V transfers). EU AI Act (`2024/1689`, entered into force Aug 2024) layers risk-tiered AI transparency/compliance obligations atop GDPR. | `CLO` + `CAIO` + `CISO` + **EU Legal Counsel** |
-| **United Kingdom (`UK`)** | **UK GDPR**; **Data Protection Act 2018**; **Data (Use and Access) Act 2025 (DUAA)**; **PECR** (ICO overseen) | DUAA 2025 enacted mid-2025 with phased 2026 provisions amending UK GDPR & PECR: introduces mandatory internal data-protection complaint handling, updated ADM safeguards, refined low-risk cookie exemptions, and raises PECR cookie/direct-marketing fine caps to UK GDPR levels (`£17.5M` or `4%` global turnover). | `CLO` + `CDO` + `CMO` + **UK Legal Counsel** |
-| **United States (`US Federal & California`)** | **CCPA/CPRA** (`Cal. Civ. Code § 1798.100 et seq.`, CPPA); **FTC CAN-SPAM Act**; **FTC COPPA Rule (inc. 2025 Amendments)**; FTC Act §5 | `§ 1798.100` mandates at/before-collection privacy disclosures; CPRA regulates sharing/sale opt-outs & sensitive PII limits. **CAN-SPAM** requires non-deceptive headers/subjects, postal address, and `10`-business-day opt-out honoring. **COPPA 2025 Amendments** (enforcement phasing 2026) enforce strict verifiable parental consent (`<13`), written security/retention policies, and behavioral-ad limits. | `CLO` + `CMO` + `CDO` + **US Legal Counsel** |
+| **United Kingdom (`UK`)** | **UK GDPR**; **Data Protection Act 2018**; **Data (Use and Access) Act 2025 (DUAA)**; **PECR** (ICO overseen) | `DUAA 2025` enacted `2025` with phased `2026` provisions amending UK GDPR & PECR: introduces mandatory internal data-protection complaint handling with **`30`-day acknowledgment** (effective **`19 June 2026`**), updated ADM safeguards, refined low-risk cookie exemptions, and raises PECR cookie/direct-marketing fine caps to UK GDPR levels (`£17.5M` or `4%` global turnover). | `CLO` + `CDO` + `CMO` + **UK Legal Counsel** |
+| **United States (`US Federal & California`)** | **CCPA/CPRA** (`Cal. Civ. Code § 1798.100 et seq.`, CPPA); **FTC CAN-SPAM Act**; **FTC COPPA Rule (inc. 2025 Amendments)**; FTC Act §5 | `§ 1798.100` mandates at/before-collection privacy disclosures; CPRA regulates sharing/sale opt-outs & sensitive PII limits. **CAN-SPAM** requires non-deceptive headers/subjects, postal address, and `10`-business-day opt-out honoring. **COPPA 2025 Amendments** *(full compliance deadline **`22 April 2026`**, now active/enforceable)* mandate strict verifiable parental consent (`<13`), written security/retention policies, behavioral-ad limits, and `$53,088` per-violation penalty caps. | `CLO` + `CMO` + `CDO` + **US Legal Counsel** |
 
-- **Extensibility Rule:** Every Legal Knowledge Entry records `jurisdiction`, `legal_instrument`, `official_primary_source_url`, `relevant_provision`, `publication_or_effective_date`, `last_verified_utc`, `applicability_conditions`, `engineering_&_operational_obligations`, `responsible_department`, `required_human_counsel_gate`, and `confidence_&_limitations`. New jurisdictions clone this exact schema without code modifications.
+- **Extensibility Rule:** Every Legal Knowledge Entry records the exact 11 canonical `domain_metadata` keys (`SSC-KNW-002` §3.2): `jurisdiction`, `legal_instrument`, `official_primary_source_url`, `relevant_provision`, `publication_effective_dates`, `last_verified_utc`, `applicability_conditions`, `obligations_summary`, `responsible_department`, `required_counsel_gate`, and `limitations`. New jurisdictions clone this exact schema without code modifications.
 - **Domain Coverage & Amendment/Repeal Tracking:** Beyond core privacy and commercial outreach, the Registry classifies **Employment & Contractor Classification Boundaries** (`worker vs independent contractor / IP assignment`), **Industry-Specific Regulations** (*Payment Card / RBI / PCI-DSS for Fintech; HIPAA / ABDM for Health; EdTech minor protections*), and **Amendment, Repeal & Staggered Commencement Watches** triggering automatic `next_review_due_utc` alerts when statutes are amended or legacy rules (e.g., IT Act `§43A` / SPDI transition) repeal.
 - **Twelve Reusable Legal Template Definitions (`SSC-KNW-006` §4):** Covers *Privacy Policy*, *Terms of Service*, *Cookie/Tracking Notice*, *Data Processing Agreement (DPA)*, *Consent Notice*, *Data Subject Request (DSAR) Workflow*, *Data Retention & Deletion Policy*, *Vendor Due Diligence*, *IP/Open-Source Licensing Review*, *Confidentiality Agreement (NDA)*, *Commercial Proposal & Contract Review*, and *Outreach Compliance Review*—every template permanently tagged **`DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW`** and prohibited from auto-publishing compliance guarantees.
 
@@ -365,7 +390,7 @@ Controlled under `CLO` authority via [knowledge/LEGAL-KNOWLEDGE-GOVERNANCE.md](k
 ## 16. Knowledge Versioning, Downstream Impact & Continuous Learning
 
 Defined completely in [knowledge/KNOWLEDGE-LIFECYCLE.md](knowledge/KNOWLEDGE-LIFECYCLE.md) (`SSC-KNW-004`):
-- **Immutable History, Rollback & Scheduled Revalidation:** Every edit creates a new immutable version (`MAJOR.MINOR.PATCH`); prior snapshots remain queryable via `VersionResolutionPort` (`as_of_utc`) for audit replay and forensics. **Rollback** never deletes historical audit records—instead, it marks the faulty release `WITHDRAWN` or `SUPERSEDED` and activates a new verified forward version pointing to the prior known-good state. All `ACTIVE` legal, security, and SOP entries enforce `next_review_due_utc` schedules (`90d` legal/security, `180d` SOPs) and trigger `expiry_policy` downgrades (`downgrade_to_cannot_verify` or `hard_stop_block`) upon expiry.
+- **Immutable History, Rollback & Scheduled Revalidation:** Every edit creates a new immutable version (`MAJOR.MINOR.PATCH`); prior snapshots remain queryable via `VersionResolutionPort` (`as_of_utc`) for audit replay and forensics. **Rollback** never deletes historical audit records—instead, it marks the faulty release `WITHDRAWN` or `SUPERSEDED` and activates a new verified forward version pointing to the prior known-good state. All `ACTIVE` legal, security, and SOP entries enforce formal human/executive review schedules (`next_review_due_utc`: `90d` legal/security/privacy, `180d` SOPs) and trigger `expiry_policy` downgrades (`downgrade_to_cannot_verify` or `hard_stop_block`) upon expiry—distinct from the automated `30`-day HTTP/SHA-256 source-drift poll interval (`recheck_interval_days`, `SSC-KNW-002` §3.1) which flips `revalidation_status: REQUIRED` immediately on upstream change.
 - **Controlled Propagation Matrix *(No Silent Mutation)*:**
   - When a **Layer 1 (`Company`)** or **Layer 3 (`Playbook`)** standard increments **PATCH/MINOR** *(clarification only)*, indexes update after review and log notifications.
   - When **MAJOR** changes occur *(new security gate, new statutory obligation, license change)*, downstream Department SOPs, AI Employee `knowledge_dependencies`, active Project ADRs, and cached summaries receive an explicit **`REVALIDATION_REQUIRED`** flag—**never silently altering an in-flight production project's frozen architecture without `CTO`/`CDO`/`CISO` + Project Lead acknowledgment**.
@@ -389,6 +414,7 @@ Directly enforces [SECURITY-GOVERNANCE-STANDARD.md](security/SECURITY-GOVERNANCE
 | **Stale Policy Execution / Silent Drift** | Agent acts on superseded compliance/security spec because cached embeddings lingered | Transactional `status = 'ACTIVE'` enforcement + expiry `effective_until_utc` check + synchronous cache invalidation (`SSC-KNW-004`). |
 | **Resurrected Deleted PII After Backup Restore** | PITR rollback brings back erased user personal data in relational rows or vector embeddings | Salted/one-way hashed **Deletion Tombstone Log** replayed automatically across SQL tables, `pgvector`, and object storage before traffic reopens (`SSC-SEC-006` §1.3, `SSC-SEC-009` §1.4). |
 | **Proprietary License / Copyright Leakage** | Scraped `AGPL`/`GPL` code or `CC-BY-SA-4.0` ASVS prose enters proprietary deliverables via RAG | Source license field mandatory at ingestion (`T3`/`T5`); `CLO` hard gate blocks untagged/reciprocal code ingestion into Layer 3/5 (`SSC-GOV-003` Policy 4). |
+| **External Embedding & Extraction Telemetry Egress (`SEC-AI-12`)** | Sensitive client/dept text leaks via external embedding APIs or model training retention | Mandatory pre-embedding `Zero Data Retention (ZDR)`, non-training contractual guarantees, PII/secret redaction pre-call, and sovereign/in-region model pinning for `IN` (`DPDP`) & `EEA` (`GDPR`) tenants (`SSC-KNW-003` §2.3). |
 
 ### 17.1 Encryption, Audit Trails & Knowledge Integrity Monitoring
 - **Encryption Expectations (`SSC-SEC-006` / `009`):** All knowledge APIs, database connections, and MCP channels enforce `TLS 1.2+` / `1.3` in transit; PostgreSQL tables, `pgvector` embeddings, private object stores, and immutable backups encrypt at rest using `AES-256` / KMS-managed keys isolated from public runtime environments.
@@ -402,17 +428,17 @@ These **11 logical interface contracts** define inputs, outputs, permissions, er
 
 | # | Interface Contract | Responsibility | Required Inputs | Expected Outputs | Permission Boundary | Error / Abstention Behavior | Evidence & Versioning Hook |
 |---|---|---|---|---|---|---|---|
-| 1 | **`KnowledgeIngestionPort`** | Execute 14-stage acquisition, DLP/injection screening, metadata validation, and staged submission | Raw artifact stream, `source_ref`, target layer, `department_id`/`tenant_id`, submitter `actor_ctx` | `ingestion_job_id`, candidate `knowledge_id`, extracted chunks, quarantine flags | `Maker` write grant for target layer/project only (`AI-T1`/`T2`) | Reject/quarantine on failed MIME, detected secret/PII, or cross-tenant write (`DENIED`) | Immutable provenance hash + security scan digest logged |
-| 2 | **`KnowledgeRetrievalPort`** | Hybrid lexical + semantic retrieval with RLS enforcement, authority weighting, conflict scan & abstention | Query string/intent, verified `AuthorizationContext`, optional layer/jurisdiction filters, `top_k` | Ranked grounded chunks with citations, `conflict_alerts[]`, or `INSUFFICIENT_EVIDENCE` status | Pre-retrieval server-verified `AuthorizationContext` (`RLS` enforced in SQL) | Fail closed (empty + `DENIED`) on missing context; explicit abstention below confidence floor | Query ID, matched `knowledge_id` + `version[]`, latency/precision trace |
-| 3 | **`AuthorizationContextContract`** | Carry cryptographically verified caller scope into all DB/vector/cache operations | Authenticated token/session (`<= 15m` TTL), live revocation check | Immutable `{actor_id, role_class, dept_id, tenant_ids[], project_ids[], clearance}` | Derived strictly server-side from verified Identity Provider + live membership | Fail closed immediately if membership revoked or token expired | Trace correlation ID attached to all downstream audits |
-| 4 | **`KnowledgeObjectPort`** | Read/propose/transition canonical 26-field Knowledge Objects within lifecycle rules | `knowledge_id`, target `version`, proposed delta or state transition | Validated `KnowledgeObject` snapshot + `etag` | Author edits `DRAFT` only; `CISO`/`CLO`/`CQO`/Execs own transition gates | Reject invalid state transitions or self-approval attempts (`SEPARATION_VIOLATION`) | Append-only event hash + immutable semantic `version` bump |
+| 1 | **`KnowledgeIngestionPort`** | Execute 14-stage acquisition, DLP/injection screening, metadata validation, and staged submission | Raw artifact stream, `source_ref`, target layer, `department_id`/`tenant_id`, submitter `actor_ctx` | `ingestion_job_id`, candidate `knowledge_id`, extracted chunks, quarantine flags | Sandbox/parse: `AI-T1` -> Governed DB write/stage: `AI-T2` (`Maker` write grant for target layer/project only) | Reject/quarantine on failed MIME, detected secret/PII, `SEC-AI-12` `ZDR`/PII-scrub failure, or cross-tenant write (`DENIED`) | Immutable provenance hash + security scan digest logged |
+| 2 | **`KnowledgeRetrievalPort`** | Hybrid lexical + semantic retrieval with RLS enforcement, authority weighting, conflict scan & abstention | Query string/intent, verified `AuthorizationContext`, optional layer/jurisdiction filters, `top_k` | Ranked grounded chunks with citations, `conflict_alerts[]`, or `INSUFFICIENT_EVIDENCE` status | Pre-retrieval server-verified `AuthorizationContext` (`RLS` enforced in SQL) | Fail closed (empty + `DENIED`) on missing context or expired policy; explicit abstention below confidence floor | Query ID, matched `knowledge_id` + `version[]`, latency/precision trace |
+| 3 | **`AuthorizationContextContract`** | Carry cryptographically verified caller scope into all DB/vector/cache operations | Authenticated token/session (`<= 15m` TTL), live revocation check | Immutable `{actor_id, app.actor_role, app.department_id, app.tenant_id, project_ids[], app.clearance}` *(exact normalized IDs; zero wildcards)* | Derived strictly server-side from verified Identity Provider + live membership | Fail closed immediately if membership revoked, wildcard role present, or token expired | Trace correlation ID attached to all downstream audits |
+| 4 | **`KnowledgeObjectPort`** | Read/propose/transition canonical Knowledge Objects within lifecycle rules | `knowledge_id`, target `version`, proposed delta or state transition | Validated `KnowledgeObject` snapshot + `etag` *(with `approver_id`/`VER-*` cleared on `APPROVED -> DRAFT`)* | Author edits `DRAFT` only; Peer -> `CISO`/`CLO`/`CQO`/Dept Exec -> `Human CEO` (`L1`/Tier 4) own gates; Assurance-on-Assurance enforced | Reject invalid transitions, wildcard ACLs, unverified `L5` promotions, or `verifier_id IN {author_id, senior_reviewer_id}` (`SEPARATION_VIOLATION`) | Append-only event hash + immutable semantic `version` bump |
 | 5 | **`VersionResolutionPort`** | Resolve exact active version or historical point-in-time snapshot (`PITR` / audit replay) | `knowledge_id`, optional `as_of_utc` or `version_constraint`, `jurisdiction` | Resolved exact `KnowledgeObject` version + deprecation/supersession notices | Verified caller permitted for object's confidentiality & tenant scope | Return `EXPIRED_POLICY` / `WITHDRAWN_BLOCK` error instead of serving stale unflagged truth | Version pin recorded inside calling task's Phase 3 checkpoint |
-| 6 | **`CitationProvenancePort`** | Bind/resolve exact source anchors cleanly across chunking, synthesis, and Humanizer rewrites | Artifact text + claim IDs + chunk provenance map | Validated inline citations, source URLs/versions, unresolved-claim diff | Read access to referenced non-confidential provenance metadata | Flag unlinked or dropped citations (`CITATION_BROKEN -> BLOCKED`) | SHA-256 content digest check on external sources at verification |
-| 7 | **`VerificationRequestPort`** | Execute isolated independent cross-check of atomic claims against primary sources | Target deliverable ID, `maker_id`, claim list, attached tool/test evidence | `VER-<id>` structured record (`CONFIRMED`/`SUSPECTED`/`CANNOT_VERIFY` per atomic claim) | **Enforces `verifier_id != maker_id`** in separate isolated execution context (`AI-T3`) | Reject same-context/self-verification with hard `INDEPENDENCE_VIOLATION` | Persistent verification evidence bundle linked in Command Center (`SSC-KNW-TPL-003`) |
-| 8 | **`HumanizerPort`** | Transform cleared technical/business outputs for clarity & tone while preserving factual invariants | Verified draft artifact, audience profile, channel, `allow_humanize` policy flag | Polished text + deterministic invariance check diff (`PASS` / `DIFF_VIOLATION`) | Caller authorized for target output; forbidden on raw audits/code/verbatim law | Bypass on restricted types; fall back cleanly and block if numbers/citations/warnings mutate | Invariance check result + source `knowledge_id` lineage preserved |
-| 9 | **`MemoryExtractionPort`** | Bounded semantic/episodic extraction (`Mem0` adapter) scoped strictly to session/project | Scoped conversation segment, `AuthorizationContext`, `tenant_id`, `project_id` | Extracted non-authoritative runtime facts tagged `unverified_runtime_memory` | Valid `UUID` tenant/project RLS only; blocked from writing to Layers 1–5 | Quarantine suspicious injection patterns; block external analytics egress (`posthog` off) | Source turn ID + timestamp + provenance filter status logged |
-| 10 | **`KnowledgePromotionPort`** | Govern 6-stage `L4 -> L5` sanitization, licensing, verification, and publication workflow | `project_id`, candidate pattern ID, proposed redacted generalization | `CandidatePattern` -> `ACTIVE` Layer 5 pattern ID or `REJECTED` notice | `Maker` proposes -> `CISO`/`CDO` scrub -> `CLO` clear -> `CQO` verify -> `CDO` publish | Reject immediately on residual PII, secret regex match, `AGPL`/`GPL` taint, or missing proof | Full audit linkage retained privately inside Layer 4/CDO audit log |
-| 11 | **`DeletionRevocationPort`** | Execute end-to-end user/project erasure, access revocation, index purge, and backup tombstoning | Verified erasure/DSAR/offboard request (`tenant_id`, `subject_id`, legal hold check) | Deletion manifest across Postgres, `pgvector`, object storage, caches, `Mem0` + Tombstone hash | `CLO`/`CDO`/`CISO` authorized deletion workflow or DSAR SLA automation | Halt & alert `CDO` on partial index failure; never falsely mark complete while embeddings survive | Salted one-way `Deletion Tombstone Log` record + SLA completion timestamp |
+| 6 | **`CitationProvenancePort`** | Bind/resolve exact source anchors cleanly across chunking, synthesis, and Humanizer rewrites | Artifact text + claim IDs + chunk provenance map | Validated inline citations, source URLs/versions, unresolved-claim diff *(never exposing `private_source_project_ref`)* | Read access to referenced non-confidential provenance metadata | Flag unlinked or dropped citations (`CITATION_BROKEN -> BLOCKED`) | SHA-256 content digest check on external sources at verification |
+| 7 | **`VerificationRequestPort`** | Execute isolated independent cross-check of atomic claims against primary sources | Raw deliverable artifact + unedited tool/test evidence + optional Maker claim map | `VER-<id>` structured record (`CONFIRMED`/`SUSPECTED`/`CANNOT_VERIFY` per atomic claim) | **Enforces 3-way separation `independent_verifier_id NOT IN {maker_id, senior_reviewer_id}`** + Assurance-on-Assurance (`CISO <-> CQO`) in fresh session (`AI-T3`) | Reject self/shared-context checks with hard `INDEPENDENCE_VIOLATION`; decompose directly from raw artifact | Persistent verification evidence bundle linked in Command Center (`SSC-KNW-TPL-003`) |
+| 8 | **`HumanizerPort`** | Transform cleared technical/business outputs for clarity & tone while preserving factual invariants | Verified draft artifact, audience profile, channel, `allow_humanize` policy flag | Polished text + deterministic invariance diff (`PASS` / `DIFF_VIOLATION`) + `CQO` sign-off | Caller authorized for target output; strictly bypassed on `AUDIT.md`/`VER-*`/`RA-*`/`EXC-*`/`INC-*`/code/verbatim frozen law | Bypass on restricted types; fall back cleanly and block if numbers/citations/warnings mutate | Invariance check result + source `knowledge_id` lineage preserved |
+| 9 | **`MemoryExtractionPort`** | Bounded semantic/episodic extraction (`Mem0` adapter) scoped strictly to session/project/dept | Scoped conversation segment, `AuthorizationContext`, `tenant_id`+`project_id` (`L4`) or non-`NULL` `department_id` (`L2`) | Extracted non-authoritative runtime facts tagged `unverified_runtime_memory` | Valid `UUID` tenant/project OR non-`NULL` `department_id` RLS only; `/configure` disabled; blocked from L1–L5 writes; `SEC-AI-12` `ZDR`+PII-scrub | Quarantine injection patterns; block external analytics egress (`posthog` off) | Source turn ID + timestamp + provenance filter status logged |
+| 10 | **`KnowledgePromotionPort`** | Govern 6-stage `L4 -> L5` sanitization, licensing, verification, and publication workflow | `project_id`, candidate pattern ID, proposed redacted generalization | `CandidatePattern` -> `ACTIVE` Layer 5 pattern ID or `REJECTED` notice | `Maker` proposes -> `CISO`/`CDO` scrub -> `CLO` clear -> `CQO` verify -> `CDO` publish | Reject immediately on residual PII, secret regex match, `AGPL`/`GPL` taint, or missing proof | `private_source_project_ref` locked strictly in non-exportable `CDO`/`CISO` audit sub-table |
+| 11 | **`DeletionRevocationPort`** | Execute end-to-end user/project erasure, access revocation, index purge, and backup tombstoning | Verified erasure/DSAR/offboard request (`tenant_id`, `subject_id`, legal hold check) | Deletion manifest across Postgres, `pgvector`, object storage, caches, `Mem0` + Tombstone hash | Routine DSAR/expiry purge via `CLO`+`CDO` validated SLA (`AI-T2`); client project termination, legal-hold disputes & bulk erasures require `Human CEO`/`CLO` (`Tier 4`) | Halt & alert `CDO` on partial index failure; never falsely mark complete while embeddings survive | Salted one-way `Deletion Tombstone Log` record + SLA completion timestamp |
 
 ---
 
@@ -422,18 +448,21 @@ These **11 logical interface contracts** define inputs, outputs, permissions, er
 ```mermaid
 flowchart TD
     L1["Layer 1: Company Knowledge\n(Constitution, Governance, Standards)"]
-    L2["Layer 2: Department Knowledge\n(Scoped to Each of 18 Depts via ACLs)"]
-    L3["Layer 3: SOP & Playbook Library\n(SKILL.md Operational Workflows & Checklists)"]
-    L4["Layer 4: Project Knowledge\n(Strict tenant_id + project_id PostgreSQL RLS Isolation)"]
+    L2["Layer 2: Department Knowledge\n(18 Canonical Depts via Exact Role ACLs)"]
+    L3["Layer 3: SOP & Playbook Library\n(SSC-SOP-* Operational Workflows)"]
+    L4A["Layer 4A: Client Project A\n(Tenant A UUID + Postgres RLS)"]
+    L4B["Layer 4B: Client Project B\n(Tenant B UUID + Postgres RLS)"]
     L5["Layer 5: Cross-Project Pattern Library\n(Sanitized, Verified Reusable Patterns Only)"]
 
     L1 --> L2
     L2 --> L3
-    L1 --> L4
-    L3 --> L4
-    L4 -. "Sanitization + CLO/CISO/CQO\n6-Gate Promotion Only" .-> L5
-    L5 -. "Safe Non-Confidential Reuse" .-> L4
-    L4 -- "Strict Hard Tenant Isolation\n(Zero Cross-Project Reads)" --> L4
+    L1 --> L4A
+    L1 --> L4B
+    L3 --> L4A
+    L3 --> L4B
+    L4A -. "6-Gate Sanitize + CLO/CISO/CQO\nPromotion (No Exported Source ID)" .-> L5
+    L5 -. "Safe Non-Confidential Reuse" .-> L4B
+    L4A -- "BLOCKED (Cross-Tenant RLS = 0 Reads)" --> L4B
 ```
 
 ### 19.2 Source Acquisition, Safety Screening & Ingestion Pipeline
@@ -443,16 +472,21 @@ flowchart LR
     Reg --> Guard["4. Safety Screen\n(MIME, No Scripts, DLP Secrets/PII,\nPrompt-Injection Quarantine)"]
     Guard -->|Blocked| Quar["Quarantine + CISO/CDO Alert"]
     Guard -->|Safe| Norm["5-7. Deterministic Parse,\nMetadata, Confidentiality & ACL Tag"]
-    Norm --> Prep["8-10. Same-Scope Dedup,\nChunking & Provenance Hash"]
-    Prep --> Gate["11. Review & Approval\n(Non-Author Peer / Assurance Gate)"]
-    Gate -->|Approved| Pub["12. Atomic Postgres + pgvector\nPublication (RLS Partitioned)"]
+    Norm --> Prep["8-10. Same-Scope Dedup,\nChunking, SEC-AI-12 ZDR & Hash"]
+    Prep --> Gate["11. Review & Approval\n(3-Way Verifier / Assurance Gate)"]
+    Gate -->|Revisions| Norm
     Gate -->|Rejected| Rej["REJECTED Status + Purge"]
+    Gate -->|Approved| Pub["12. Atomic Postgres + pgvector\nPublication (RLS Partitioned)"]
+    Pub --> Mon["13. Drift & Review Monitor\n(30d Poll + 90d/180d Review)"]
+    Pub --> Del["14. Deprecate / WITHDRAWN /\nDeletion Tombstone Log Sync"]
 ```
 
 ### 19.3 Pre-Retrieval Authorization & Hybrid Retrieval Flow
 ```mermaid
 flowchart TD
-    Req["Query Request + Server Verified AuthZ Context"] --> Policy["Inject PostgreSQL RLS Predicate\n(actor, dept, tenant_ids, ACTIVE status)"]
+    Req["Query Request + Server AuthZ Context"] --> AuthChk{"AuthZ Valid &\nSession Active?"}
+    AuthChk -->|No| Deny["DENIED (Zero Chunk/Metadata Leak)"]
+    AuthChk -->|Yes| Policy["Inject Postgres RLS + Expiry Filter\n(app.tenant_id, dept, ACTIVE / Flagged DEPRECATED,\neffective_until_utc IS NULL OR > now)"]
     Policy --> Hybrid["Parallel Hybrid Search\n(BM25/tsvector Exact + pgvector Cosine)"]
     Hybrid --> Rerank["RRF + Authority-Aware Rerank\n(T1-T6 Authority + Effective Date)"]
     Rerank --> Conflict{"Unresolved Active\nConflict?"}
@@ -467,50 +501,60 @@ flowchart TD
 stateDiagram-v2
     [*] --> DRAFT
     DRAFT --> UNDER_REVIEW: Submit for Review
-    UNDER_REVIEW --> APPROVED: Assurance / Exec Sign-Off
+    DRAFT --> REJECTED: Abandoned / DLP / Safety Fail
+    UNDER_REVIEW --> APPROVED: 3-Way Verifier + Sign-Off
     UNDER_REVIEW --> REJECTED: Failed Review / License / DLP
     UNDER_REVIEW --> DRAFT: Revisions Requested
     APPROVED --> ACTIVE: Effective Date Reached & Indexed
+    APPROVED --> DRAFT: Bounce-Back (Clears Approvals)
+    APPROVED --> REJECTED: Pre-Publish Block Discovered
     ACTIVE --> SUPERSEDED: Replaced by Newer ACTIVE Version
     ACTIVE --> DEPRECATED: Marked Legacy (Grace Period)
     ACTIVE --> WITHDRAWN: Error / Security / Legal Takedown
+    ACTIVE --> ARCHIVED: Project Closure / Retirement
     DEPRECATED --> SUPERSEDED: Replacement Published
     DEPRECATED --> WITHDRAWN: Immediate Pull Required
+    DEPRECATED --> ARCHIVED: Grace Retention Sweep
+    SUPERSEDED --> WITHDRAWN: Historical Flaw Takedown
     SUPERSEDED --> ARCHIVED: Retention Transition
     WITHDRAWN --> ARCHIVED: Post-Purge Audit Archive
     REJECTED --> [*]
+    ARCHIVED --> [*]
 ```
 
 ### 19.5 Cross-Project Knowledge Promotion (`L4 -> L5`) Workflow
 ```mermaid
 flowchart LR
-    P["Project Knowledge\n(Layer 4 - Confidential)"] --> Cand["Candidate Pattern\nExtracted by Maker"]
-    Cand --> Scrub["Confidentiality & Secret Scrub\n(CISO + CDO Audit)"]
+    P["Project Knowledge\n(Layer 4 - Confidential)"] --> Cand["1. Candidate Pattern\nExtracted (Private Ref in CDO/CISO DB)"]
+    Cand --> Scrub["2. Confidentiality & Secret Scrub\n(CISO + CDO Audit)"]
     Scrub -->|Leaks Found| Fail1["Reject & Purge Candidate"]
-    Scrub -->|Clean| Legal["IP & License Clearance\n(CLO Check — No Client IP/AGPL)"]
+    Scrub -->|Clean| Legal["3. IP & License Clearance\n(CLO Check — No Client IP/AGPL)"]
     Legal -->|Blocked| Fail2["Reject / Quarantine"]
-    Legal -->|Cleared| Ver["Independent Verification\n(CQO Reproducibility Check)"]
+    Legal -->|Cleared| Ver["4. Independent Verification\n(CQO Reproducibility Check)"]
     Ver -->|Unverified| Fail3["Return or Reject"]
-    Ver -->|CONFIRMED| Lib["Publish ACTIVE in\nLayer 5 Pattern Library"]
+    Ver -->|CONFIRMED| PubGate["5. CDO Approval & Publish\nACTIVE in Layer 5 (tenant_id: null)"]
+    PubGate -. "Post-Pub Flaw / NDA Breach" .-> Withdraw["WITHDRAWN + Index Purge\n+ Dependent Project Alerts"]
 ```
 
 ### 19.6 Humanizer Engine & Non-Negotiable Fidelity Pipeline
 ```mermaid
 flowchart TD
-    In["Verified Draft Deliverable"] --> Restrict{"Restricted Type?\n(Raw Audit / Code / Formula /\nVerbatim Law)"}
+    In["Verified Draft Deliverable"] --> Restrict{"Restricted Type?\n(AUDIT / VER-* / RA-* / EXC-* / INC-* /\nCode / Formula / Frozen Law)"}
     Restrict -->|Yes| Bypass["Bypass Humanizer\n(Return Literal Verified Artifact)"]
     Restrict -->|No| Lock["Extract Immutable Manifest\n(Numbers, Dates, CVEs, Citations,\nCONFIRMED/SUSPECTED/CANNOT_VERIFY)"]
     Lock --> Rewrite["Audience/Tone Optimization\n& Anti-AI-Slop Cleanup"]
-    Rewrite --> Check{"Invariance Diff Pass?\nAll Numbers, Citations, Warnings &\nQualifiers Unchanged?"}
+    Rewrite --> Check{"Deterministic Diff Pass?\nAll Numbers, Citations, Warnings &\nQualifiers Unchanged?"}
     Check -->|No - Mutation Detected| Fail["Block Rewrite & Revert /\nReturn for Manual Edit"]
-    Check -->|Yes| Gate["Deliver Clear Artifact +\nTier 4 Human Approval if External"]
+    Check -->|Yes| CQOGate{"9. Independent CQO Diff &\nFidelity Inspection"}
+    CQOGate -->|Rejected| Fail
+    CQOGate -->|Confirmed| Gate["10. Deliver Clear Artifact +\nTier 4 Human Approval if External"]
 ```
 
 ### 19.7 Claim-to-Evidence & Independent Verification Engine
 ```mermaid
 flowchart TD
-    Out["Maker Deliverable +\nRaw Tool Logs & Citations"] --> Decomp["Decompose into Atomic Claims\n& Separate Evidence vs Inference"]
-    Decomp --> Iso["Independent Verifier Context\n(verifier_id != maker_id;\nFresh Uncontaminated Session)"]
+    Out["Maker Deliverable +\nRaw Tool Logs & Citations"] --> Decomp["Verifier Decomposes Raw Deliverable\nInto Atomic Claims & Evidence vs Inference"]
+    Decomp --> Iso["Independent Verifier Context\n(verifier_id NOT IN {Maker, Reviewer};\nFresh Uncontaminated Session)"]
     Iso --> Cross["Direct Inspection of Primary Sources,\nPost-Edit Scans & Re-Execution"]
     Cross --> Classify["Assign Per-Claim Classification:\nCONFIRMED | SUSPECTED | CANNOT_VERIFY"]
     Classify --> AnyUn{"Unsupported Critical Claims\nor Missing Required Checks?"}
@@ -522,15 +566,23 @@ flowchart TD
 ```mermaid
 flowchart TD
     HCEO["Human CEO / Admin\n(Tier 4: Ratification, Spend, Prod Deploy,\nRA-* Risk Acceptance, Kill Switch)"]
-    Exec["AI CEO + Delivery Execs\n(CTO, COO, CMO, CPO, CAIO, CFO, CHRO, CDO)"]
+    AICEO["AI CEO + Tech/Product/Growth Execs\n(CTO, CPO, COO, CAIO, CMO)"]
+    CorpExec["Corporate Finance, Talent & Data Execs\n(CFO Finance · CHRO HR · CDO Knowledge/Data)"]
     Triad["Independent Assurance Triad\n(CISO Security · CLO Legal · CQO Quality)"]
-    Mem["Bounded Runtime Memory\n(Mem0 Semantic · Phase 3 Postgres Checkpoints)"]
+    Inst["L1-L5 Institutional Knowledge Store\n(PostgreSQL + pgvector with Strict RLS)"]
+    Mem0["Mem0 Semantic Extractor\n(Bounded Runtime Adapter — Non-Authoritative)"]
+    Chk["Phase 3 Native Checkpoints & Event Log\n(ACID PostgreSQL BUILD — Task State)"]
 
-    HCEO --> Exec
+    HCEO --> AICEO
+    HCEO --> CorpExec
     HCEO --> Triad
-    Triad -- "Authoritative Veto / Hold\n(Delivery Cannot Override)" --> Exec
-    Exec -- "Constrained by L1/L2 Policies\n& Pre-Retrieval RLS" --> Mem
-    Mem -. "Cannot Self-Publish into L1-L5" .-> Exec
+    Triad -- "Authoritative Veto / Hold\n(Delivery Cannot Override; Cross-Verified)" --> AICEO
+    Triad -- "Privacy / Legal / Security Gates" --> CorpExec
+    AICEO -- "RLS-Scoped Read & Propose" --> Inst
+    CorpExec -- "CDO Schema & Retention Enforcement" --> Inst
+    AICEO --> Mem0
+    AICEO --> Chk
+    Mem0 -. "Observe Only — Cannot Self-Publish into L1-L5" .-> Inst
 ```
 
 ---
@@ -627,6 +679,24 @@ Per the approved split polyglot and local-first hybrid deployment strategy, **Ph
 | 13 | **Sandboxing (`REUSE`)** | `kubernetes-sigs/agent-sandbox` (`gVisor`/`Kata` + egress block) in cloud, paired with fail-closed local container sandboxes (`never host fallback`) for untrusted file/code parsing. |
 | 14 | **Secrets Governance (`SSC-SEC-*`)** | Server-only secret vault integration, short-lived OIDC CI federation, short JWT TTLs (`<= 15m`), and live membership revocation checks. |
 
+### 22.1 Section 18 Logical Port to Phase 3 Adapter Mapping & Deferred Technical Contracts
+
+Every logical contract in Section 18 maps deterministically into the Phase 3 implementation layers without orphaned ports:
+
+| §18 Logical Contract | Primary Phase 3 Adapter(s) / Module | Concrete Deferred Technical Contracts Specified for Phase 3 (`TECHNICAL-ARCHITECTURE.md`) |
+|---|---|---|
+| `KnowledgeIngestionPort` | `SandboxAdapter` + `ToolAdapter` + `ModelAdapter` (`SEC-AI-12` router) + PostgreSQL Repo | `chunk_schema_version`, `embedding_model_id` dimension/version lock, `contains_instruction_like_text` safety metadata flag, and pre-embedding `ZDR`/in-region PII-scrub router. |
+| `KnowledgeRetrievalPort` | `RetrievalAdapter` + `TelemetryAdapter` | SQL `pgvector` HNSW/halfvec + `tsvector` RRF queries, `retrieval_eval` golden dataset schema (`0`-leakage CI tests), and confidence calibration. |
+| `AuthorizationContextContract` | AuthZ Middleware / Session Context (`TS` Control Plane + `Py` Runtime) | Signed short-TTL session propagation setting transaction-local `app.tenant_id`, `app.department_id`, `app.actor_role`, `app.clearance` reset on exit. |
+| `KnowledgeObjectPort` | PostgreSQL Knowledge Lifecycle Service | Immutable version snapshot tables, exact `applicable_roles` validation (no globs), 3-way separation constraints, and bounce-back approval clearing. |
+| `VersionResolutionPort` | PostgreSQL Temporal / Checkpoint Pinning Module | `as_of_utc` snapshot query contract pinned per execution step inside native Phase 3 ACID checkpoints. |
+| `CitationProvenancePort` | Provenance Graph / Citation Resolver Service | Chunk-to-artifact span integrity checks + hard query exclusion blocking `private_source_project_ref` outside `CDO`/`CISO` audit tables. |
+| `VerificationRequestPort` | `OrchestrationAdapter` (`CQO` Isolated Verifier Session) + `TelemetryAdapter` | Uncontaminated verifier session spawning, raw-deliverable decomposition runner, and `SSC-KNW-TPL-003` persistence. |
+| `HumanizerPort` | `HumanizerAdapter` + `ModelAdapter` + Deterministic Diff Validator | Deterministic AST/regex numeric/date/CVE/citation invariance engine (`100%` fail-closed token diff) paired with mandatory post-Humanizer `CQO` sign-off. |
+| `MemoryExtractionPort` | `MemoryAdapter` (`Mem0` bounded Python wrapper) | Mandatory non-`NULL` `tenant_id`/`project_id` (`L4`) or `department_id` (`L2`) bindings, disabled `/configure`, `posthog` telemetry block, `SEC-AI-12` `ZDR`. |
+| `KnowledgePromotionPort` | Governance Workflow Engine + `OrchestrationAdapter` | 6-stage `L4 -> L5` gate state machine persisting `private_source_project_ref` strictly inside non-exportable `CDO`/`CISO` sub-table. |
+| `DeletionRevocationPort` | Lifecycle Purge Engine + `Deletion Tombstone Log` | Transactional SQL + `pgvector` + cache + `Mem0` + object-store purge orchestrator with `PITR` tombstone replay prior to restore cutover. |
+
 ---
 
 ## 23. Unresolved Questions, Research Registry & Limitations
@@ -635,14 +705,17 @@ Per the approved split polyglot and local-first hybrid deployment strategy, **Ph
 
 | Topic | Source Title & Legal / Technical Instrument | Issuing Organization | Date Published / Notified | Canonical Source URL | Verification Status |
 |---|---|---|---|---|---|
-| India Data Protection | *Digital Personal Data Protection Act, 2023* (`No. 22 of 2023`) & *DPDP Rules, 2025* (`G.S.R. 846(E)` phased timeline: `2025-11-13`, `2026-11-13`, `2027-05-13`) | Ministry of Electronics & IT (MeitY) / Official Gazette | Act `2023-08-11`; Rules `2025-11-13` | https://www.meity.gov.in | Verified via `search_web` (`2026-12-17`); exact rule clauses subject to Human Legal Counsel check |
+| India Data Protection | *Digital Personal Data Protection Act, 2023* (`No. 22 of 2023`) & *DPDP Rules, 2025* (`G.S.R. 846(E)` phased timeline: `2025-11-13`, `2026-11-13`, `2027-05-13`) | Ministry of Electronics & IT (MeitY) / Official Gazette | Act `2023-08-11`; Rules `2025-11-13` | https://www.meity.gov.in *(portal root; deep gazette permalink pinned in `SSC-KNW-002` §3.1)* | Verified via `search_web` (`2026-12-17`); exact rule clauses subject to Human Legal Counsel check |
 | India Cyber Reporting | *CERT-In Directions under Section 70B(6), IT Act 2000* (`6`-hour report, `180`-day Indian log retention, NTP sync) | Indian Computer Emergency Response Team (`CERT-In`) | `2022-04-28` | https://www.cert-in.org.in | Verified via `search_web` (`2026-12-17`) |
-| India Consumer & Telecom | *Consumer Protection (E-Commerce) Rules 2020*, *CCPA Dark Patterns Guidelines 2023*, *TRAI TCCCPR 2018* (DND/DLT) | Dept. of Consumer Affairs / CCPA / TRAI | `2018` / `2020` / `2023` | https://trai.gov.in | Verified via `search_web` (`2026-12-17`) |
+| India Consumer & Dark Patterns | *Consumer Protection Act, 2019*, *E-Commerce Rules, 2020*, *CCPA Dark Patterns Guidelines, 2023* | Dept. of Consumer Affairs / Central Consumer Protection Authority (`CCPA`) | `2019` / `2020` / `2023` | https://consumeraffairs.gov.in | Verified via `search_web` (`2026-12-17`) |
+| India Telecom Outreach | *TRAI Telecom Commercial Communications Customer Preference Regulations (`TCCCPR`), 2018* (DND/DLT) | Telecom Regulatory Authority of India (`TRAI`) | `2018` + amendments | https://trai.gov.in | Verified via `search_web` (`2026-12-17`) |
 | European Union | *GDPR* (`Regulation (EU) 2016/679`) & *EU AI Act* (`Regulation (EU) 2024/1689`) | European Union (`EUR-Lex`) | `2016` / `2024` | https://eur-lex.europa.eu | Verified via `search_web` (`2026-12-17`) |
-| United Kingdom | *UK GDPR*, *Data Protection Act 2018* & *Data (Use and Access) Act 2025 (DUAA)* (`2026` phased provisions / PECR alignment) | UK Parliament / Information Commissioner's Office (`ICO`) | `2018` / `2025` | https://ico.org.uk | Verified via `search_web` (`2026-12-17`) |
-| United States | *California CCPA/CPRA* (`Cal. Civ. Code § 1798.100`), *FTC CAN-SPAM Act*, *FTC COPPA Rule 2025 Amendments* | California Privacy Protection Agency (`CPPA`) & Federal Trade Commission (`FTC`) | `2020` / `2025` | https://cppa.ca.gov · https://www.ftc.gov | Verified via `search_web` (`2026-12-17`) |
-| Search Engine Guidance | *Google Search Essentials*, *AI Features & Your Website*, *Structured Data Policies* & *Spam Policies* | Google Search Central | `2025`–`2026` | https://developers.google.com | Verified via `search_web` (`2026-12-17`) |
-| GEO Academic & Crawler Standards | *GEO: Generative Engine Optimization* (Aggarwal et al., KDD 2024) & OpenAI Crawler Docs (`GPTBot` vs `OAI-SearchBot`) | Princeton / IIT Delhi (`arXiv:2311.09735`) · OpenAI | `2023-11` / `2024–2026` | https://arxiv.org · https://platform.openai.com | Verified via `search_web` (`2026-12-17`) |
+| United Kingdom | *UK GDPR*, *Data Protection Act 2018* & *Data (Use and Access) Act 2025 (DUAA)* (`19 June 2026` complaints regime + `30`-day ack / PECR alignment) | UK Parliament / Information Commissioner's Office (`ICO`) | `2018` / `2025` | https://ico.org.uk | Verified via `search_web` (`2026-12-17`) |
+| United States | *California CCPA/CPRA* (`Cal. Civ. Code § 1798.100`), *FTC CAN-SPAM Act*, *FTC COPPA Rule 2025 Amendments* (full compliance deadline `22 April 2026`, `$53,088` civil penalty) | California Privacy Protection Agency (`CPPA`) & Federal Trade Commission (`FTC`) | `2020` / `2025` | https://cppa.ca.gov · https://www.ftc.gov | Verified via `search_web` (`2026-12-17`) |
+| Search Engine Guidance | *Google Search Essentials*, *AI Features & Your Website* (`Googlebot` + `Google-Extended`), *Structured Data Policies* & *Spam Policies* | Google Search Central | `2025`–`2026` | https://developers.google.com/search | Verified via `search_web` (`2026-12-17`) |
+| GEO Academic & Crawler Standards | *GEO: Generative Engine Optimization* (Aggarwal et al., KDD 2024) & OpenAI Crawler Docs (`GPTBot` vs `OAI-SearchBot`) | Princeton / IIT Delhi (`arXiv:2311.09735`) · OpenAI | `2023-11` / `2024–2026` | https://arxiv.org/abs/2311.09735 · https://platform.openai.com/docs/bots | Verified via `search_web` (`2026-12-17`) |
+
+> **Cadence Note:** Automated URL/SHA-256 source-drift polling runs every `30` days (`recheck_interval_days`, `SSC-KNW-002` §3.1) and flags changes immediately; formal human/counsel re-reviews run every `90` days (legal/security) and `180` days (SOPs) per `next_review_due_utc`.
 
 ### 23.2 Epistemic Boundary & `CANNOT_VERIFY` Disclosures
 - **Verified Facts:** Governance structures in `company/`, 32 repository audits in `research/`, security controls `SSC-SEC-000`–`010`, and statutory/technical metadata fetched on `2026-12-17` above.
