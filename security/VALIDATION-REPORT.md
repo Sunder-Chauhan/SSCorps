@@ -45,3 +45,17 @@ Following independent adversarial review (`APPROVE WITH CONDITIONS`), all blocki
 ### Unresolved Issues / Items Flagged for Human CEO Decision
 1. **Independent Post-Remediation Sign-Off & Push/PR Authorization:** Changes remain local on `feat/security-assurance-framework`; Human CEO / independent reviewer sign-off is required before pushing and opening PR #2.
 2. **Private Security Repository Creation:** Because `SSCorps` is **public**, SSCorps needs a separate **private repository** (e.g., `Sunder-Chauhan/SSCorps-Private` or per-client private repos) before any real project assessments (`AUDIT.md`), vulnerability reports, or live risk registers are populated.
+
+---
+
+## 4. Post-Merge Addendum — PR #2 & Follow-Up Verification (`929ea59`)
+
+- **Historical Context Preserved:** Sections 1–3 above preserve the Maker post-remediation self-check snapshot generated at commit `d9bf8a7` prior to push/PR. The Maker did **not** perform independent governance approval.
+- **PR #2 Merge Status (`main`):** Branch `feat/security-assurance-framework` (`d9bf8a7`, fixing prior review findings `REV-SEC-001`–`011` from `aec1a52`) was pushed to `origin` and merged into `main` via **PR #2** (`929ea599699b261b81e29fbe76748cca7a82bc85`, merged `2026-12-17T10:11:25Z` UTC by `Sunder-Chauhan`).
+- **Subsequent Independent Verification & Post-PR #2 Housekeeping (`664cfb9` + Remediation):** Following PR #2, an independent verification pass of `d9bf8a7` confirmed all blocking findings resolved (`APPROVE`) and logged four minor follow-up housekeeping items (`VER-NEW-001`–`004`), resolved in local branch commit `664cfb9` (carried alongside Phase 2 branch `feat/phase-2-knowledge-architecture`):
+  1. Expanded `.gitignore` rules for non-Markdown private audit/finding artifacts (`AUDIT.*`, `VULN-*.*`, `INC-*.*`, `RA-*.*`, `EXC-*.*`, `THREAT-MODEL-*.*`) — subsequently tightened under `VER-P2-010` to also exclude wildcard mid-filename variants (`*-audit-*.*`, `audit_*.*`, `RISK-[0-9]*.*`, `knowledge/l4-*.*`, `knowledge/projects/`).
+  2. Tightened `company/AUTHORITY-MATRIX.md` `EXC-*` row so High/Critical blockers route strictly to `RA-*` — subsequently updated under `VER-P2-004` to include mandatory `CLO` (IP/NDA/license) and `CQO` (independent verification) approvals for `L5` cross-project promotions.
+  3. Added `SUSPECTED` consistently across all §1 gate rows in `RELEASE-SECURITY-REVIEW-TEMPLATE.md`.
+  4. Reconciled `MongoDB / NoSQL` and `Cloud Object Storage & IAM` summary bullets in `INFRASTRUCTURE-AND-DEPLOYMENT-SECURITY.md` (`SSC-SEC-007` §2).
+- **Standalone Post-Housekeeping Validation Status:** Verified via deterministic repository link, unique ID (`49` IDs), ignore-pattern (`git check-ignore`), and secret-scan checks on the local branch (`VER-P2-019`); independent human/Assurance sign-off of both housekeeping and Phase 2 deliverables remains required prior to pushing/merging to `main`.
+- **Private Repository Action Remains Open:** Creating the separate private security repository prior to running live project `AUDIT.md` assessments remains an open Human CEO prerequisite.
