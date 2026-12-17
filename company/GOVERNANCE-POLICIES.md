@@ -22,8 +22,9 @@ This policy compendium codifies operational rules across Cybersecurity, Independ
 4. **Environment Isolation:** Development, staging, and production credentials, databases, and sandboxes must remain strictly segregated.
 5. **Security Testing Boundaries:** Red-team or penetration testing is strictly restricted to explicitly authorized targets and sandboxes.
 
-### 1.3 Standards & Release Veto
+### 1.3 Standards, Operational Framework & Release Veto
 - Align architecture and verification with **OWASP Top 10**, **OWASP ASVS**, **NIST CSF**, **NIST SSDF**, **CIS Benchmarks**, **MITRE ATT&CK**, and applicable national advisories (**CERT-In**).
+- Operational implementation standards, conditional stack checklists, audit templates, and release-gate protocols are defined in the [SSCorps Security Assurance Framework](../security/README.md) (`SSC-SEC-000` through `SSC-SEC-010`).
 - `CISO` holds independent block authority; no release proceeds with unresolved Critical or High vulnerabilities, missing AuthZ verification, or unverified RLS policies unless explicitly waived via documented Human CEO risk acceptance.
 
 ---
@@ -36,7 +37,7 @@ This policy compendium codifies operational rules across Cybersecurity, Independ
 
 ### 2.2 Evidence & Zero-Silent-Failure Rules
 1. **Observed Output Only:** File paths, symbol names, API behaviors, metrics, and test outcomes cited in reports must match directly observed files or post-edit tool outputs.
-2. **Explicit Uncertainty:** Untested paths, mocked checks, filtered test scopes, or missing documentation must be surfaced prominently as `UNVERIFIED` or `OPEN RISK`.
+2. **Explicit Uncertainty:** Untested paths, mocked checks, filtered test scopes, or missing documentation must be surfaced explicitly using the standardized classification `CANNOT_VERIFY` (alongside `CONFIRMED` and `SUSPECTED` per `SSC-SEC-000`). Never mark unverifiable security controls as passing.
 3. **No Absolute Guarantees:** SSCorps prohibits claiming any deliverable is "100% hacker-proof" or "100% hallucination-free"; claims must specify the exact tests, controls, and audits actually executed.
 
 ---

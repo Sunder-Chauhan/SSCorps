@@ -30,7 +30,7 @@
 ### 2. `21st-dev/magic-mcp` (21st.dev MCP & `@21st-dev/cli`)
 1. **Repository & Docs:** https://github.com/21st-dev/magic-mcp · https://21st.dev/mcp
 2. **Owner & Release History:** `21st-dev` (Organization) · Created `2025-02-19` · Compatibility proxy `0.2.3` (`2026-09-09`, `pushed_at: 2026-12-09`).
-3. **Maintenance & Bus Factor:** Active (`7,086` stars, `610` forks, `11` open issues). **Installed locally** (`21st-dev` plugin `v1.1.0` with 9 skills).
+3. **Maintenance & Bus Factor:** Active (`7,086` stars, `610` forks, `11` open issues). *(Installed only as a host-workstation user plugin `21st-dev` `v1.1.0`; zero packages installed in `SSCorps`.)*
 4. **Architecture & Stack:** TypeScript (`@21st-dev/magic` is now a legacy compatibility proxy; active architecture uses `npx @21st-dev/cli` + hosted 21st MCP tools `search`, `get_component`, `get_theme`, `get_usage` + `.21st/design.json`).
 5. **Core Features & Limitations:** Rapid React/Tailwind component discovery (`init --design-context` & `review` work unauthenticated; hosted AI `generate` requires 21st AI credits/account).
 6. **Code Quality & Tests:** TypeScript build (`tsc`), npm trusted publishing CI.
@@ -49,7 +49,7 @@
 ### 3. `meta/astryx` (Astryx Design System)
 1. **Repository & Docs:** https://github.com/meta/astryx · https://astryx.atmeta.com
 2. **Owner & Release History:** `meta` (`Meta Platforms, Inc.`) · Created `2026-01-09` · Release `v0.7.27` (`2026-12-16`, `pushed_at: 2026-12-17`).
-3. **Maintenance & Bus Factor:** Extremely active (`36,511` stars, `2,811` forks, `930` open issues). **Installed locally** (`astryx` plugin `v0.7.27` + `astryx_docs` MCP).
+3. **Maintenance & Bus Factor:** Extremely active (`36,511` stars, `2,811` forks, `930` open issues). *(Installed only as a host-workstation user plugin `astryx` `v0.7.27`; zero packages installed in `SSCorps`.)*
 4. **Architecture & Stack:** TypeScript pnpm monorepo (`@astryxdesign/core`, `@astryxdesign/cli`, `@astryxdesign/charts`, `richtext`, `vega`, StyleX tokens, React 19) designed specifically for AI-agent composability.
 5. **Core Features & Limitations:** 150+ accessible components, StyleX token enforcement (bans raw hex/px overrides), Playwright accessibility (`test:a11y-contract`) & interaction contracts. *Limitation:* Commits UI projects to React 19 + StyleX when chosen (existing Tailwind/CSS stacks should stay consistent unless migrating intentionally).
 6. **Code Quality & Tests:** Exceptional — Vitest unit/browser/perf suites, Playwright a11y contracts, palette-engine generation verification, package-boundary checks.
@@ -68,7 +68,7 @@
 ### 4. `lucasmarkes/hairline` (Hairline Isometric Figures)
 1. **Repository & Docs:** https://github.com/lucasmarkes/hairline · https://hairline.lucasmarkes.com
 2. **Owner & Release History:** `lucasmarkes` (Lucas Marques) · Created `2026-10-01` · Release `v0.5.1` (`2026-10-14`, `pushed_at: 2026-11-13`).
-3. **Maintenance & Bus Factor:** Single author (`5,054` stars, `333` forks, `7` open issues); low operational risk due to zero runtime dependency footprint. **Installed locally** (`hairline` plugin `v0.1.0`).
+3. **Maintenance & Bus Factor:** Single author (`5,054` stars, `333` forks, `7` open issues); low operational risk due to zero runtime dependency footprint. *(Installed only as a host-workstation user plugin `hairline` `v0.1.0`; zero packages installed in `SSCorps`.)*
 4. **Architecture & Stack:** TypeScript pnpm/Turborepo monorepo (`Node >=22`, `esbuild`, `ajv`, `typescript`) compiling zero-dependency pointer-reactive isometric SVG figures and standalone HTML artifacts.
 5. **Core Features & Limitations:** Distinctive interactive technical visuals for empty states and landing pages; single-purpose illustration scope.
 6. **Code Quality & Tests:** Includes `typecheck`, `test`, `test:browser`, `validate.mjs`, and `look.mjs` automated render checks.
@@ -87,7 +87,7 @@
 ### 5. `Nutlope/hallmark` (Hallmark Design Skill)
 1. **Repository & Docs:** https://github.com/Nutlope/hallmark · https://www.usehallmark.com
 2. **Owner & Release History:** `Nutlope` (Together AI / Nutlope) · Created `2026-04-27` · Version `2.0.0` (`pushed_at: 2026-11-11`).
-3. **Maintenance & Bus Factor:** Active (`70,932` stars, `4,056` forks, `92` open issues). **Installed locally** (`hallmark` plugin `v2.0.0`).
+3. **Maintenance & Bus Factor:** Active (`70,932` stars, `4,056` forks, `92` open issues). *(Installed only as a host-workstation user plugin `hallmark` `v2.0.0`; zero packages installed in `SSCorps`.)*
 4. **Architecture & Stack:** CSS/JS agent skill + 50-theme catalog + `sloplint.mjs` Playwright/browser craft linter enforcing a 16-rule non-waivable Floor (color/font tokens, `:focus-visible`, `prefers-reduced-motion`, zero invented metrics, no AI-tell gradients).
 5. **Core Features & Limitations:** Prevents generic AI landing pages on new builds; explicitly restricted to new pages/explicit `/hallmark redesign` (not silent refactoring of existing design systems).
 6. **Code Quality & Tests:** CI test runner (`ci: run every test file in one step`) and browser-rendered `sloplint.mjs` validation.
@@ -106,7 +106,7 @@
 ### 6. `heydamir/unslop` (Unslop UI Auditor)
 1. **Repository & Docs:** https://github.com/heydamir/unslop · https://heydamir.design/unslop
 2. **Owner & Release History:** `heydamir` (Damir Sokolovsky) · Created `2026-10-29` · Active (`pushed_at: 2026-12-11`).
-3. **Maintenance & Bus Factor:** Single author + community PRs (`31,042` stars, `2,087` forks, `20` open issues). **Installed locally** (`unslop` plugin `v0.1.0`).
+3. **Maintenance & Bus Factor:** Single author + community PRs (`31,042` stars, `2,087` forks, `20` open issues). *(Installed only as a host-workstation user plugin `unslop` `v0.1.0`; zero packages installed in `SSCorps`.)*
 4. **Architecture & Stack:** Skill instructions + visual anti-pattern catalog + `snapshot.mjs` utility guiding a 9-pass redline cleanup (`spacing -> color -> icons -> copy -> type -> layout -> details -> visuals -> motion`) including RTL and CJK typography guidance.
 5. **Core Features & Limitations:** Audits and refines *existing* UI screens while preserving existing features and stack; skill-guidance tool rather than a standalone UI library.
 6. **Code Quality & Tests:** Markdown specifications + Playwright/DOM snapshot capture script.

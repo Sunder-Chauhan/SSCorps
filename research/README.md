@@ -1,7 +1,7 @@
 # SSCorps — Phase 1 Research & Evaluation Index
 
 **Document ID:** SSC-RES-000  
-**Phase:** Phase 1 — Deep GitHub & Open-Source Intelligence *(Audit Complete on Branch `research/phase-1-audit` — Pending Human CEO Review)*  
+**Phase:** Phase 1 — Deep GitHub & Open-Source Intelligence *(Merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) — `00b46e8`)*  
 **Owner:** Research & OSINT Department (`CTO` + `CQO` + `CLO` + `CISO` oversight)  
 
 ---
@@ -38,4 +38,4 @@ Every evaluated repository is audited against twelve verifiable criteria:
 11. Historical Evolution (Git commit/tag evolution + archive references where queried)
 12. Canonical SSCorps Decision (`CONSTITUTION.md` §11): **`REUSE`** | **`ADAPT`** | **`BUILD`** | **`REJECT`**
 
-*(No third-party packages are installed or committed in `SSCorps` during Phase 1 research.)*
+*(Zero third-party runtime packages or dependencies are installed or committed inside the `SSCorps` repository. Host-workstation IDE plugins referenced in audit cards reside strictly in the user's global workstation profile outside `SSCorps`.)*

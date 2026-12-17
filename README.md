@@ -12,9 +12,9 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 
 ## Current Project Stage
 
-- **Active Phase:** Phase 1 — Open-Source Intelligence & Technology Selection *(PR Branch `research/phase-1-audit` — Pending Human CEO Review)*
-- **Repository Status:** Phase 0 (`M1`) ratified on 2026-12-17; Phase 1 (`M2`) deep audits across 32 repositories prepared on `research/phase-1-audit` leaving `main` unchanged until PR approval.
-- **No external repositories or packages are installed in `SSCorps`.** All evaluated third-party frameworks remain strictly audited candidates until Phase 2–3 architecture specs are approved.
+- **Active Phase:** Security Assurance Foundation complete; queued for Phase 2 — Knowledge & Intelligence Architecture
+- **Repository Status:** Phase 0 (`M1`) ratified and Phase 1 (`M2`) merged to `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8`); reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`) established in `security/`.
+- **No external runtime packages or dependencies are installed inside the `SSCorps` repository.** (Certain developer plugins/CLIs such as `sellbird`, `astryx`, `21st-dev`, `hairline`, `hallmark`, and `unslop` exist only in the host workstation's user-global IDE plugin directory, outside `SSCorps`.)
 
 ---
 
@@ -36,6 +36,9 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 - [Phase 1 Research Index (`SSC-RES-000`)](research/README.md) — Canonical 12-point criteria (`REUSE / ADAPT / BUILD / REJECT`) and navigation to all 7 category audit files (`research/audits/`).
 - [Open-Source Technology Research Report (`SSC-RES-001`)](research/OPEN-SOURCE-RESEARCH-REPORT.md) — Architectural comparison, primary-verified CVE/GHSA hardening findings, and `REUSE / ADAPT / BUILD / REJECT` verdicts.
 - [License, Security & Risk Matrix (`SSC-RES-002`)](research/LICENSE-AND-RISK-MATRIX.md) — Source license, hosted SaaS terms, commercial integration boundaries, and `CLO`/`CISO` adoption conditions across all 32 audited repositories.
+
+### Security Assurance Framework (`security/`)
+- [Security Assurance Index (`SSC-SEC-000`)](security/README.md) — Reusable, provider-independent security governance, threat modeling, AppSec, identity/RLS, AI-agent security, privacy, infrastructure, incident response, backup/DR, release gates, checklists, templates, and risk-register schema.
 
 ---
 

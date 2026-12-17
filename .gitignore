@@ -37,6 +37,32 @@ pnpm-debug.log*
 runtime-state/
 audit-exports/
 
+# Private Security Audits, Findings & Risk Registers (Never commit to public repo)
+[Aa][Uu][Dd][Ii][Tt].md
+[Aa][Uu][Dd][Ii][Tt]-*.md
+*.audit.md
+*.AUDIT.md
+*-audit.md
+*-AUDIT.md
+*-audit-report*.md
+*-AUDIT-REPORT*.md
+*-audit-private.*
+*-AUDIT-PRIVATE.*
+*-private.*
+*-PRIVATE.*
+VULN-*.md
+INC-*.md
+RA-*.md
+EXC-*.md
+security/assessments/
+security/vulnerabilities/
+security/incidents/
+security/threat-models/
+security/exceptions/
+security/risk-register/*
+!security/risk-register/README.md
+!security/risk-register/RISK-REGISTER-SCHEMA.md
+
 # OS & Editor Artifacts
 .DS_Store
 Thumbs.db

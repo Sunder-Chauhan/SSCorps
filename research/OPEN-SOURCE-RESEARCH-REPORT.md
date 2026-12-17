@@ -65,7 +65,8 @@ Every engineering & security control below is traced directly to verified MITRE 
 ## 4. Next Phase Readiness (`M2` Review -> Phase 2 & Phase 3)
 
 - **Audit Coverage:** **32 repositories** audited across all 7 categories plus PostgreSQL Checkpointing/Event-Sourcing and *Pre-Launch Security Audit v2.0* methodology ([audits/](audits/01-agent-orchestration.md) & [LICENSE-AND-RISK-MATRIX.md](LICENSE-AND-RISK-MATRIX.md)).
-- **Next Steps Upon PR Approval:**
-  1. Review & merge `research/phase-1-audit` PR into `main` (`M2` gate).
-  2. Implement the dedicated, stack-agnostic **`SSCorps/security/` Assurance Framework** (adapted from *Pre-Launch Security Audit v2.0*) on its own reviewable branch/PR or Phase 4 baseline.
+- **Installation State Clarification:** Zero third-party libraries, `package.json`, `pyproject.toml`, or vendor dependencies are installed or committed inside the `SSCorps` repository. References in [06-design-and-code-quality.md](audits/06-design-and-code-quality.md) and [07-business-operations.md](audits/07-business-operations.md) to `sellbird`, `21st-dev`, `astryx`, `hairline`, `hallmark`, and `unslop` being "installed locally" reflect pre-existing host workstation user-global IDE plugins (`~/.gemini/config/plugins/`) and user-local binaries (`~/.local/bin/sellbird.exe`) on the evaluation workstation—not `SSCorps` repository dependencies.
+- **Phase 1 Completion & Next Steps:**
+  1. Phase 1 (`M2`) merged cleanly into `main` via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1) (`00b46e8c9e65118c61da5840367bc5536d36eedc`).
+  2. The stack-agnostic **[SSCorps Security Assurance Framework](../security/README.md)** (`SSC-SEC-000` through `SSC-SEC-010`) is established under `security/`.
   3. Proceed to **Phase 2 (`KNOWLEDGE-ARCHITECTURE.md`)** and **Phase 3 (`TECHNICAL-ARCHITECTURE.md`)** using the verified `REUSE` / `ADAPT` / `BUILD` selections above.

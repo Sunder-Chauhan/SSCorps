@@ -185,7 +185,7 @@ SSCorps shall maintain a durable, access-controlled Institutional Memory & State
 - Every state-changing task must write durable checkpoints before reporting progress or completion.
 - On restart, crash, or offline recovery, the runtime must inspect the last verified checkpoint, preserve completed work, skip already-committed idempotent steps, and resume cleanly with a recovery report in the Command Center.
 - **Strict Tenant Isolation:** Client and confidential project data must never bleed across project memories; Cross-Project Learning stores sanitized, non-confidential engineering patterns only.
-- **Technical Candidates (Pending Phase 1 Audit):** PostgreSQL, `pgvector`, Redis (ephemeral working state), event-sourcing logs, object storage, and Mem0 (`mem0ai/mem0`).
+- **Technical Stack Selections (Phase 1 `SSC-RES-001`):** PostgreSQL + `pgvector` (`REUSE`), custom ACID Checkpoint/Event-Log Engine (`BUILD`), Mem0 (`ADAPT` bounded semantic layer only), Redis (ephemeral working state), and object storage.
 
 ---
 
@@ -206,7 +206,7 @@ Every candidate receives one formal classification: **REUSE**, **ADAPT**, **BUIL
 SSCorps deliverables—whether web apps, dashboards, client documents, or outreach copy—must reflect deliberate human-grade craft rather than generic AI output.
 
 ### UI/UX & Brand Craft Toolchain (Candidates / Available Integrations)
-- **Mobbin MCP:** Real-world interface pattern research and UX benchmarking (subject to Phase 1 access/license review).
+- **Mobbin MCP:** Real-world interface pattern research and UX benchmarking (`ADAPT` optional paid SaaS reference per `SSC-RES-001`).
 - **21st.dev MCP & CLI:** Project-aware UI component discovery, registry integration, and visual review.
 - **Astryx (`@astryxdesign/core`, `@astryxdesign/cli`):** Structured design system tokens, templates, and component architecture.
 - **Hairline (`@lucasmarkes/hairline`):** Interactive isometric single-stroke SVG/HTML figures.
@@ -240,7 +240,7 @@ Quality checks are necessary gates—not substitutes for security audits, integr
 
 Marketing, Growth, and Sales operations shall encompass market research, positioning, demand generation, **SEO** (traditional search engine discoverability), **GEO** (Generative Engine Optimization for accurate visibility and citation in AI answer engines), and ethical B2B/B2C outreach.
 
-- **Candidate Outreach Platform (Pending Phase 1 Audit):** **Sellbird** (`ethanplusai/sellbird`) for lead discovery, qualification (BANT/ICP/MEDDIC), and outreach drafting—strictly retaining human approval gates before sending, purchasing, or resuming campaigns.
+- **Outreach Tooling (Phase 1 `SSC-RES-001`):** **Sellbird** (`ethanplusai/sellbird`, `AGPL-3.0-only` on `0.4.0+`) is restricted strictly to isolated local operator MCP execution (`ADAPT`) under `CLO` + Human CEO sign-off; multi-tenant SaaS outreach requires `BUILD`ing an original `MIT`/`Apache-2.0` module, always enforcing human approval before sending, purchasing, or resuming campaigns.
 - All outreach and lead data handling must obey applicable anti-spam statutes, opt-out rules, consent verification, and regional privacy law.
 
 ---
@@ -274,8 +274,8 @@ To eliminate silent failures and AI hallucinations, every critical deliverable m
 
 1. **Second-Agent Cross-Check:** A separate verifier agent—never the author—audits outputs against requirements, primary sources, file paths, schemas, calculations, and runtime tool output.
 2. **Evidence Binding:** Test passes, build checks, security scans, and legal citations must link to verifiable artifacts generated after the final edit.
-3. **7-Step Release Gate:** (1) Requirements trace, (2) Primary evidence check, (3) Functional/regression tests, (4) Engineering quality scan, (5) Independent CISO security check, (6) CLO compliance check, (7) CQO/Human final clearance.
-4. **Explicit Uncertainty:** What was not tested or verified must be reported explicitly as unverified.
+3. **7-Step Release Gate:** (1) Requirements trace, (2) Primary evidence check, (3) Functional/regression tests, (4) Engineering quality scan, (5) Independent CISO security check, (6) CLO compliance check, (7) CQO/Human final clearance (enforced under the [Release Assurance Standard](../security/RELEASE-ASSURANCE-STANDARD.md), `SSC-SEC-010`).
+4. **Explicit Uncertainty:** What was not tested or verified must be reported explicitly as `CANNOT_VERIFY` (unverified).
 
 ---
 
