@@ -14,6 +14,7 @@
 1. **Primary-Source Discipline:** Never assume statutory wording, commencement dates, penalty caps, or subordinate rules from memory. Every legal record cites the official statute, rule notification, issuing regulator/portal, enactment/commencement date, and **exact last-checked date**.
 2. **Temporal & Staggered Commencement Tracking:** Track phased rule effective dates explicitly (`effective_from_utc` vs announced future enforcement milestones) so engineering builds toward upcoming statutory deadlines without misrepresenting future rules as currently enforceable (or vice versa).
 3. **Human Counsel Escalation Matrix:** AI employees (`Legal & Compliance` dept) may research, structure drafts, and flag discrepancies (`CONFIRMED` statutory citation vs `CANNOT_VERIFY` interpretation), but may **never** issue final legal opinions, file regulatory disclosures, execute contracts, or waive compliance holds (`SSC-GOV-002`).
+4. **Amendment, Repeal, Employment & Sector Coverage:** Legal registry entries monitor enacted amendments, phased commencements, and statutory repeals via scheduled `recheck_interval_days` jobs; adjacent project domains (Employment vs Independent Contractor classification & IP assignment; Sector regimes including PCI-DSS/RBI Fintech, HIPAA/ABDM Healthcare, and Minor/EdTech safeguards) attach as extensible jurisdiction modules under `CLO` + Human Counsel oversight.
 
 ---
 

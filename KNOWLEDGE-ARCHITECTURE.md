@@ -77,10 +77,19 @@ Layer 2 & Layer 3 explicitly structure first-class knowledge workspaces for **ev
 - **Independent Assurance:** `CISO` Threat Models & SecOps advisories (private risk registers segregated per `.gitignore`), `CLO` Jurisdiction & Licensing Registry, `CQO` Anti-Hallucination & Benchmark Rubrics.
 - **Growth, Operations & Corporate Services:** CMO Brand Positioning, SEO & GEO Playbooks, Sales/BD qualification & LAARC objection playbooks (with `AGPL-3.0` Sellbird boundary guards), Finance/FinOps cost models, CHRO AI Employee Specifications & SOP evaluation packs, Customer Support triage runbooks, and Technical Writing style guides.
 
+### Layer 2 Standard Department Workspace Contract
+Every department space inside Layer 2 must explicitly register: (1) **Ownership & Role ACLs** (Department Exec Accountable; distinct `maker` / `senior_reviewer` write scopes vs external read blocks), (2) **Department KPIs & Service-Level Expectations** (tracked in `SSC-ORG-003`), (3) **Approved Templates** (PRDs, ADRs, runbooks, outreach decks), (4) **Interdepartmental Handoff Interfaces** (exact entry/exit artifacts between Product -> Engineering -> Security/Legal/QA -> DevOps/Ops), (5) **Escalation Paths**, and (6) **Cross-Department Access Matrix** enforcing least-privilege walls around Finance, HR, Legal, and CISO records.
+
 ### Layer 3 Standard Playbook Schema & Governance
 Every operational SOP/playbook uses [knowledge/templates/PLAYBOOK-TEMPLATE.md](knowledge/templates/PLAYBOOK-TEMPLATE.md) (`SSC-KNW-TPL-002`), compatible with the progressive-disclosure metadata convention of `anthropics/skills` (`ADAPT` per `SSC-RES-001`):
 - **Required Fields:** Unique Playbook ID (`PBK-<DEPT>-<NNN>`), Name & Purpose, Scope, Applicable Roles/Departments, Preconditions, Required Inputs, Step-by-Step Procedure, Expected Output, Verification Criteria, Failure Handling, Escalation Rules, Required Approvals (`Tier 0–4`), Applicable Jurisdiction & Technology Stack, Version, Author, Approver, Last-Reviewed Date, Next-Review Date.
 - **Governance Rule:** Playbooks move strictly through `DRAFT -> UNDER_REVIEW (Dept Lead) -> INDEPENDENT_CHECK (CISO/CLO/CQO per impact) -> APPROVED -> ACTIVE`. Deprecation marks a playbook `DEPRECATED` with a replacement `PBK-*` target and grace date; `WITHDRAWN` revokes index visibility immediately when unsafe or legally invalid.
+
+### Layer 4 Project Workspace & Isolation Contract
+Every client/internal engagement receives an isolated Layer 4 space bound to verified `tenant_id` + `project_id` UUIDs:
+- **Traceable Artifacts:** Links objectives, PRDs, ADRs, schemas, API specs, design tokens, meeting decisions, test logs, risks, and deliverables via immutable parent/child graph links.
+- **Draft vs. Approved Segregation:** Default operational execution consumes `APPROVED`/`ACTIVE` project specs only; `DRAFT` items display explicit unapproved warnings and cannot drive production deploys.
+- **Project Closure, Archival & Deletion:** Completed engagements transition either to encrypted read-only `ARCHIVED` state per retention contract or execute end-to-end erasure (`DeletionRevocationPort`).
 
 ### Layer 5 Cross-Project Promotion, Rejection & Withdrawal Workflow
 No automated cron job or agent may silently copy Layer 4 content into Layer 5. Promotion follows six hard gates (detailed in [knowledge/KNOWLEDGE-LIFECYCLE.md](knowledge/KNOWLEDGE-LIFECYCLE.md)):
@@ -234,6 +243,10 @@ Retrieval operates strictly via the provider-independent **`RetrievalAdapter`** 
 ### 10.3 Cache Revocation & Deletion Consistency
 Any permission revocation, user offboarding (`CVE-2026-132254`), project archival, or document `WITHDRAWN`/erasure event invalidates retrieval caches immediately via event bus + synchronous `pgvector` row deletion (`status != 'ACTIVE'`), preserving real-time deletion and revocation semantics.
 
+### 10.4 Structured Metadata Filtering & Retrieval Evaluation
+- **Scoped Metadata Predicates:** Pre-retrieval filters restrict candidates cleanly by `jurisdiction_scope`, `technology_applicability`, `knowledge_type`, `department_id`, and temporal validity (`effective_from_utc <= now() < effective_until_utc`) alongside mandatory `RLS` identity checks.
+- **Retrieval Quality Evaluation:** `CAIO` and `CQO` evaluate golden benchmark query sets across Layers 1–5 measuring Precision@K, Recall@K, MRR, citation accuracy, abstention precision, and `0`-leakage negative cross-tenant assertions (`Phase 8 M7`).
+
 ---
 
 ## 11. Institutional Knowledge vs. Runtime Memory Boundaries
@@ -344,6 +357,7 @@ Controlled under `CLO` authority via [knowledge/LEGAL-KNOWLEDGE-GOVERNANCE.md](k
 | **United States (`US Federal & California`)** | **CCPA/CPRA** (`Cal. Civ. Code § 1798.100 et seq.`, CPPA); **FTC CAN-SPAM Act**; **FTC COPPA Rule (inc. 2025 Amendments)**; FTC Act §5 | `§ 1798.100` mandates at/before-collection privacy disclosures; CPRA regulates sharing/sale opt-outs & sensitive PII limits. **CAN-SPAM** requires non-deceptive headers/subjects, postal address, and `10`-business-day opt-out honoring. **COPPA 2025 Amendments** (enforcement phasing 2026) enforce strict verifiable parental consent (`<13`), written security/retention policies, and behavioral-ad limits. | `CLO` + `CMO` + `CDO` + **US Legal Counsel** |
 
 - **Extensibility Rule:** Every Legal Knowledge Entry records `jurisdiction`, `legal_instrument`, `official_primary_source_url`, `relevant_provision`, `publication_or_effective_date`, `last_verified_utc`, `applicability_conditions`, `engineering_&_operational_obligations`, `responsible_department`, `required_human_counsel_gate`, and `confidence_&_limitations`. New jurisdictions clone this exact schema without code modifications.
+- **Domain Coverage & Amendment/Repeal Tracking:** Beyond core privacy and commercial outreach, the Registry classifies **Employment & Contractor Classification Boundaries** (`worker vs independent contractor / IP assignment`), **Industry-Specific Regulations** (*Payment Card / RBI / PCI-DSS for Fintech; HIPAA / ABDM for Health; EdTech minor protections*), and **Amendment, Repeal & Staggered Commencement Watches** triggering automatic `next_review_due_utc` alerts when statutes are amended or legacy rules (e.g., IT Act `§43A` / SPDI transition) repeal.
 - **Twelve Reusable Legal Template Definitions (`SSC-KNW-006` §4):** Covers *Privacy Policy*, *Terms of Service*, *Cookie/Tracking Notice*, *Data Processing Agreement (DPA)*, *Consent Notice*, *Data Subject Request (DSAR) Workflow*, *Data Retention & Deletion Policy*, *Vendor Due Diligence*, *IP/Open-Source Licensing Review*, *Confidentiality Agreement (NDA)*, *Commercial Proposal & Contract Review*, and *Outreach Compliance Review*—every template permanently tagged **`DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW`** and prohibited from auto-publishing compliance guarantees.
 
 ---
@@ -351,7 +365,7 @@ Controlled under `CLO` authority via [knowledge/LEGAL-KNOWLEDGE-GOVERNANCE.md](k
 ## 16. Knowledge Versioning, Downstream Impact & Continuous Learning
 
 Defined completely in [knowledge/KNOWLEDGE-LIFECYCLE.md](knowledge/KNOWLEDGE-LIFECYCLE.md) (`SSC-KNW-004`):
-- **Immutable History:** Every edit creates a new immutable version (`MAJOR.MINOR.PATCH`); prior snapshots remain queryable for audit replay and incident forensics.
+- **Immutable History, Rollback & Scheduled Revalidation:** Every edit creates a new immutable version (`MAJOR.MINOR.PATCH`); prior snapshots remain queryable via `VersionResolutionPort` (`as_of_utc`) for audit replay and forensics. **Rollback** never deletes historical audit records—instead, it marks the faulty release `WITHDRAWN` or `SUPERSEDED` and activates a new verified forward version pointing to the prior known-good state. All `ACTIVE` legal, security, and SOP entries enforce `next_review_due_utc` schedules (`90d` legal/security, `180d` SOPs) and trigger `expiry_policy` downgrades (`downgrade_to_cannot_verify` or `hard_stop_block`) upon expiry.
 - **Controlled Propagation Matrix *(No Silent Mutation)*:**
   - When a **Layer 1 (`Company`)** or **Layer 3 (`Playbook`)** standard increments **PATCH/MINOR** *(clarification only)*, indexes update after review and log notifications.
   - When **MAJOR** changes occur *(new security gate, new statutory obligation, license change)*, downstream Department SOPs, AI Employee `knowledge_dependencies`, active Project ADRs, and cached summaries receive an explicit **`REVALIDATION_REQUIRED`** flag—**never silently altering an in-flight production project's frozen architecture without `CTO`/`CDO`/`CISO` + Project Lead acknowledgment**.
@@ -375,6 +389,10 @@ Directly enforces [SECURITY-GOVERNANCE-STANDARD.md](security/SECURITY-GOVERNANCE
 | **Stale Policy Execution / Silent Drift** | Agent acts on superseded compliance/security spec because cached embeddings lingered | Transactional `status = 'ACTIVE'` enforcement + expiry `effective_until_utc` check + synchronous cache invalidation (`SSC-KNW-004`). |
 | **Resurrected Deleted PII After Backup Restore** | PITR rollback brings back erased user personal data in relational rows or vector embeddings | Salted/one-way hashed **Deletion Tombstone Log** replayed automatically across SQL tables, `pgvector`, and object storage before traffic reopens (`SSC-SEC-006` §1.3, `SSC-SEC-009` §1.4). |
 | **Proprietary License / Copyright Leakage** | Scraped `AGPL`/`GPL` code or `CC-BY-SA-4.0` ASVS prose enters proprietary deliverables via RAG | Source license field mandatory at ingestion (`T3`/`T5`); `CLO` hard gate blocks untagged/reciprocal code ingestion into Layer 3/5 (`SSC-GOV-003` Policy 4). |
+
+### 17.1 Encryption, Audit Trails & Knowledge Integrity Monitoring
+- **Encryption Expectations (`SSC-SEC-006` / `009`):** All knowledge APIs, database connections, and MCP channels enforce `TLS 1.2+` / `1.3` in transit; PostgreSQL tables, `pgvector` embeddings, private object stores, and immutable backups encrypt at rest using `AES-256` / KMS-managed keys isolated from public runtime environments.
+- **Integrity Monitoring & Tamper Resistance:** Every `ACTIVE` Knowledge Object preserves a `SHA-256` digest of normalized content alongside its append-only approval/mutation event log. Scheduled integrity verification reconciles relational row hashes vs indexed `pgvector` chunk counts, detects unauthorized `ACTIVE` policy edits or bypassed `approver_id` locks, and triggers `CISO`/`CDO` alerts immediately (`SSC-SEC-008`).
 
 ---
 
