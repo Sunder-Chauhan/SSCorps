@@ -44,6 +44,19 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 - [Knowledge & Intelligence Architecture (`SSC-KNW-001`)](KNOWLEDGE-ARCHITECTURE.md) — Five-layer institutional knowledge model, 26-field object schema, pre-retrieval RLS hybrid search, Humanizer fidelity pipeline, Anti-Hallucination cross-checker, SEO/GEO playbooks, jurisdiction-indexed legal registry, Mermaid diagrams, ADRs, and Phase 3 contracts.
 - [Knowledge Standards & Templates (`SSC-KNW-000`)](knowledge/README.md) — Operational schema (`SSC-KNW-002`), source provenance (`SSC-KNW-003`), lifecycle & promotion SOPs (`SSC-KNW-004`), SEO/GEO standard (`SSC-KNW-005`), legal registry (`SSC-KNW-006`), and templates (`SSC-KNW-TPL-001`–`004`).
 
+### Phase 3 — Technical Architecture (`architecture/`)
+- [Technical Architecture (`SSC-ARC-001`)](TECHNICAL-ARCHITECTURE.md) — Two modular monoliths (TypeScript control plane, Python agent runtime) over PostgreSQL + `pgvector`, trust zones, AI CEO orchestration, model gateway, Tool Gateway, durable checkpoint/event/idempotency engine, authorization, verification/approval services, deployment and recovery.
+- [ADR Register (`SSC-ARC-002`)](architecture/ADR-REGISTER.md) · [Service Contracts & Message Schemas (`SSC-ARC-003`)](architecture/SERVICE-CONTRACTS.md) · [Data, Persistence & Recovery (`SSC-ARC-004`)](architecture/DATA-ARCHITECTURE.md)
+
+### Phase 4 — Operational Runbooks (`security/runbooks/`)
+- [Company OS Runbook Index (`SSC-SEC-RB-000`)](security/runbooks/README.md) — 16 runbooks covering threat analysis, zero trust, identity, tenancy/`RLS`, secrets, model residency, Tool/MCP, prompt injection, CI gates, release/rollback, exceptions, incident response, DR, licensing/privacy, DPDP & international jurisdictions, outreach compliance.
+
+### Validation Reports (`validation/`)
+- [Phase 2 Closeout (`SSC-VAL-P2-001`)](validation/PHASE-2-CLOSEOUT-REPORT.md) · [Phases 2–4 Independent Verification (`SSC-VAL-P24-001`)](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md)
+
+### Working Rules for AI Sessions
+- [CLAUDE.md](CLAUDE.md) — Permanent governance, Git restrictions, binding architecture decisions and token-efficient working style for Claude Code sessions.
+
 ---
 
 ## Planned Architecture Pillars

@@ -54,18 +54,19 @@ SSCorps must be:
 - Define **SEO & GEO** playbooks, legal compliance templates (jurisdiction-indexed), and continuous knowledge versioning.
 - **Deliverables:** [KNOWLEDGE-ARCHITECTURE.md](KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001`) and supporting operational standards/templates under [knowledge/](knowledge/README.md) (`SSC-KNW-000`–`006`, `SSC-KNW-TPL-001`–`004`).
 
-### Phase 3 — Complete Technical Architecture *(Queued Next)*
+### Phase 3 — Complete Technical Architecture *(Authored on branch `feat/phase-3-4-architecture-runbooks`; pending independent review & `M3` approval)*
 - Define provider-independent LLM & tool adapter interfaces.
 - Design the **Agent Runtime & Multi-Agent Communication Protocol**.
 - Design the **Institutional Memory & Recovery Engine** (5 memory layers, PostgreSQL durable task state, pgvector semantic index, idempotency keys, automatic checkpoint & resume).
 - Design sandbox isolation, RBAC, secrets vault integration, audit logging, and deployment topology (local-first / cloud / hybrid).
-- **Deliverable:** `TECHNICAL-ARCHITECTURE.md`.
+- **Deliverables:** [TECHNICAL-ARCHITECTURE.md](TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`) with [ADR Register](architecture/ADR-REGISTER.md) (`SSC-ARC-002`), [Service Contracts](architecture/SERVICE-CONTRACTS.md) (`SSC-ARC-003`) and [Data Architecture](architecture/DATA-ARCHITECTURE.md) (`SSC-ARC-004`).
 - **Exit Gate (`M3`):** Phase 2 + Phase 3 architecture specs approved.
 
-### Phase 4 — System-Specific Security, Legal & Operational Runbooks
+### Phase 4 — System-Specific Security, Legal & Operational Runbooks *(Authored; pending independent review & Human CEO approval)*
 - Extending the reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`), author concrete implementation threat models, Zero-Trust boundary configurations, automated CI Security Release Gate pipelines, Incident Response playbooks, and Disaster Recovery runbooks for the Company OS runtime.
 - Author CLO licensing compliance procedures, privacy workflows (DPDP Act 2023, GDPR, CCPA), and outreach consent/anti-spam rules.
-- **Deliverable:** Concrete System Security, Privacy, Legal, and DR Runbooks.
+- **Deliverable:** [Company OS Runbooks](security/runbooks/README.md) (`SSC-SEC-RB-000`–`006`, runbooks `RB-01`–`RB-16`).
+- **Validation:** [Phase 2 closeout](validation/PHASE-2-CLOSEOUT-REPORT.md) (`SSC-VAL-P2-001`) and [Phases 2–4 independent verification](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md) (`SSC-VAL-P24-001`).
 
 ### Phase 5 — Core Repository Scaffolding & Adapter Setup
 - Establish full runtime, integration, skill, template, evaluation, and CLI folder structure in `SSCorps`.
