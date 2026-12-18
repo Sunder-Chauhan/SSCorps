@@ -361,9 +361,14 @@ stateDiagram-v2
     EXECUTING_EFFECTS --> FAILED: Effect definitively FAILED - no auto-retry
     EXECUTING_EFFECTS --> EXECUTING_EFFECTS: Lease lost - new attempt resumes here
     IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold (any non-terminal state)
-    ON_HOLD --> READY: Released (human), held before EXECUTING_EFFECTS
-    ON_HOLD --> EXECUTING_EFFECTS: Released (human), held during effects - gateway re-check
-    ON_HOLD --> RECONCILING: Released (human), held during reconciliation
+    ON_HOLD --> READY: Released (human), pre-hold state before SUBMITTED
+    ON_HOLD --> IN_REVIEW: Released (human), pre-hold SUBMITTED/IN_REVIEW/IN_VERIFICATION/AWAITING_HUMAN - re-review
+    ON_HOLD --> EXECUTING_EFFECTS: Released (human), pre-hold EXECUTING_EFFECTS - gateway re-check
+    ON_HOLD --> RECONCILING: Released (human), pre-hold RECONCILING
+    ON_HOLD --> PAUSED: Released (human), pre-hold PAUSED
+    ON_HOLD --> FAILED: Released (human), pre-hold FAILED
+    ON_HOLD --> WAITING_APPROVAL: Released (human), pre-hold WAITING_APPROVAL
+    ON_HOLD --> WAITING_DEPENDENCY: Released (human), pre-hold WAITING_DEPENDENCY
     ON_HOLD --> CANCELLED: Hold upheld
     FAILED --> READY: Human retry, only if no effect was ever dispatched
     FAILED --> CANCELLED
@@ -372,10 +377,19 @@ stateDiagram-v2
 ```
 
 Rules not drawn as arrows (to keep the diagram readable):
-- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task records its pre-hold state. Release (human-only) returns a task held **before** `EXECUTING_EFFECTS` to `READY`, so review, verification and approvals re-run if the digest changed. A task held **in** `EXECUTING_EFFECTS` or `RECONCILING` returns to that state, never to `READY`: the maker pipeline is not re-run after effects were committed, and every remaining dispatch passes the gateway re-check (§12.3). `FAILED → READY` is a human decision allowed only when no effect of the task was ever dispatched; otherwise the task is `CANCELLED` and any retry is a new, separately approved task.
+- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task's state at that moment is stored in `hold.pre_hold_state` (`SSC-ARC-004` §2). If several holds overlap, the earliest hold's `pre_hold_state` is kept, and release happens only when the **last** active hold is released. **Release (human-only) always restores exactly the recorded pre-hold state**, with these mappings:
+  - `READY` or `RUNNING` → `READY` (a new attempt resumes from its checkpoint).
+  - `SUBMITTED`, `IN_REVIEW`, `IN_VERIFICATION` or `AWAITING_HUMAN` → `IN_REVIEW`. Senior review, verification, clearance and approvals are re-run; approvals already given stay valid only if the digest is unchanged and no hold finding touches them.
+  - `EXECUTING_EFFECTS` → `EXECUTING_EFFECTS`; every remaining dispatch passes the gateway re-check (§12.3).
+  - `RECONCILING`, `PAUSED`, `FAILED`, `WAITING_APPROVAL` and `WAITING_DEPENDENCY` → the same state. A released `FAILED` task stays `FAILED`, and a released `PAUSED` task stays `PAUSED` until its pausing authority resumes it.
+  - `ON_HOLD` is never stored as a pre-hold state.
+  - A release never moves a task that had any effect `DISPATCHED` or later back to `READY`, `RUNNING` or `IN_REVIEW`.
+  - The PDP refuses any release whose target differs from `pre_hold_state`.
+  - A hold on an artifact, plan, project, employee or integration puts every affected non-terminal task on `ON_HOLD` by the same rules.
+  - `FAILED → READY` is a human decision through `RetryTask`, allowed only when no effect of the task was ever dispatched; otherwise the task is `CANCELLED` and any retry is a new, separately approved task.
 - **Cancellation:** any non-terminal state → `CANCELLED` on `CancelTask` or rejection (human or owning executive per `SSC-GOV-002`). In `EXECUTING_EFFECTS`, already `COMMITTED` effects are not undone automatically; compensation needs its own approved task.
 - **Emergency stop:** `global_state = PAUSED/STOPPED` moves `READY`/`RUNNING` tasks to `PAUSED`; lifting a global stop is Human CEO only.
-- **`RECONCILING`** is used only for effects in state `UNKNOWN`; `WAITING_APPROVAL` is used only for budget, scope and tool requests raised in `RUNNING`. Resolution is human-only in both.
+- **`RECONCILING`** is used only for effects in state `UNKNOWN` (or a `NOT_FOUND` lookup) and is resolved only via `ResolveSideEffect` (§12.3 step 3a); `WAITING_APPROVAL` is used only for budget, scope and tool requests raised in `RUNNING`. Resolution is human-only in both.
 - `COMPLETED` is reachable only through review + independent verification + assurance clearance; external effects only from `EXECUTING_EFFECTS` (§12.3).
 
 ### 11.3 Scheduling and Delegation
@@ -415,7 +429,8 @@ Full entity model, relationships, `RLS` design and recovery algorithms are in [D
 0. **External effects are never dispatched from `RUNNING`.** During `RUNNING` an employee may only *propose* effects: each proposed effect (type, target, full content, schedule) is part of the submitted artifact and therefore covered by its digest. Dispatch happens only in state `EXECUTING_EFFECTS`, which is reachable solely after senior review, a passing independent verification record, the required `CISO`/`CLO`/`CQO` assurance clearance **and** (for Tier 4) human approval — all bound to the **same** artifact digest. Internal writes (`write_internal` tools) are not external effects.
 1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**; the intent is written only through the SECURITY DEFINER function `exec.record_side_effect_intent()` (the `sscorps_runtime` role has no direct `INSERT`/`UPDATE` on `exec.side_effect`), which refuses it unless the task is in `EXECUTING_EFFECTS` and the verification, clearance and approval records match the current artifact digest.
 2. The Tool Gateway (Z2b) **re-checks** task state and the digest-bound verification, clearance and approval records itself before dispatch (it never trusts the worker's claim), then dispatches the effect passing the idempotency key to the external system where supported.
-3. The **gateway** (role `sscorps_gateway`, never the worker) records the result as `COMMITTED` (with external reference), `FAILED` or `UNKNOWN`.
+3. The **gateway** (role `sscorps_gateway`, never the worker) records every automated outcome through `exec.record_side_effect_result()`: the dispatch result (`COMMITTED` with external reference, `FAILED` or `UNKNOWN`) **and** every `ReconcileSideEffect` result. Workers only receive the result read-only.
+3a. **Human reconciliation** (task in `RECONCILING`, or a `NOT_FOUND` lookup) is recorded only through the control-plane command `ResolveSideEffect{side_effect_id, outcome: COMMITTED | NOT_COMMITTED, external_ref?, evidence_ref, comment}`. It is decided by an authenticated human (the accountable human of the owning department, or `human_ceo`) with step-up auth. The control plane writes it through `exec.record_side_effect_resolution()` (role `sscorps_control`, sole `EXECUTE`), in the same transaction as an audit event. `NOT_FOUND` is never turned into `NOT_COMMITTED` automatically. A `NOT_COMMITTED` outcome does **not** re-send: any new attempt needs a new intent on a newly approved artifact digest.
 4. **After a crash**, a task already in `EXECUTING_EFFECTS` is resumed **in `EXECUTING_EFFECTS`** by a new attempt; it never returns to `READY`/`RUNNING`, so the maker pipeline is not re-run after effects were committed. `INTENT_RECORDED` effects may be dispatched only after the gateway re-check in step 2. For a side effect left in `DISPATCHED`/`UNKNOWN`, the runtime **does not resend**; it runs the integration's reconciliation query (look up by idempotency key / external reference). If the integration cannot be queried, the task goes to `RECONCILING` for a human; a definitively `FAILED` effect moves the task to `FAILED` (a retry is a new, separately approved task).
 
 ```mermaid
@@ -425,8 +440,9 @@ sequenceDiagram
     participant TG as Tool Gateway
     participant X as External System
     W->>DB: Checkpoint step N-1 (committed)
-    W->>DB: Side-effect INTENT_RECORDED (idem key K)
-    W->>TG: Dispatch effect (key K)
+    W->>DB: record_side_effect_intent() - INTENT_RECORDED (key K)
+    W->>TG: InvokeTool(intent K)
+    TG->>DB: Re-check gates, mark DISPATCHED (one transaction)
     TG->>X: Request with key K
     Note over W: Worker crashes here
     participant R as Recovery Worker
@@ -435,8 +451,9 @@ sequenceDiagram
     R->>TG: Reconcile(K) - query, never resend
     TG->>X: Lookup by key K
     X-->>TG: Found (external ref)
-    TG-->>R: COMMITTED
-    R->>DB: Mark effect COMMITTED, checkpoint step N
+    TG->>DB: record_side_effect_result(K, COMMITTED, ref) - gateway role only
+    TG-->>R: COMMITTED (read-only result)
+    R->>DB: Checkpoint step N (no ledger write)
     R->>R: Continue at step N+1
 ```
 
