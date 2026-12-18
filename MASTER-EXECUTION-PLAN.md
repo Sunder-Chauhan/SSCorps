@@ -47,7 +47,7 @@ SSCorps must be:
 - Build and maintain the reusable, stack-agnostic [SSCorps Security Assurance Framework](security/README.md) (`security/`) covering Governance, Threat Modeling, AppSec, Identity/Multi-Tenancy/RLS, AI-Agent Security, Data Privacy, Infrastructure/Deployment, Incident Response, Backup/DR, Release Assurance, standardized checklists, reusable templates, and risk-register schema.
 - Enforce `CONFIRMED` / `SUSPECTED` / `CANNOT_VERIFY` evidence rules, maker–reviewer–independent-verifier separation, and public-repo protection (keeping private `AUDIT.md` reports and live risks outside public repositories).
 
-### Phase 2 — Knowledge & Intelligence Architecture *(Spec Authored — Pending Independent Review & `M3` Approval)*
+### Phase 2 — Knowledge & Intelligence Architecture *(Merged via [PR #3](https://github.com/Sunder-Chauhan/SSCorps/pull/3) — `84220f7`; `M3` approval pending jointly with Phase 3)*
 - Design the multi-layer institutional knowledge base (`Company`, `Department`, `SOP/Playbook`, `Project`, `Cross-Project Pattern Library`).
 - Specify the **Humanizer Engine** (natural, non-generic tone preserving factual/legal/security fidelity).
 - Specify the **Anti-Hallucination & Independent Cross-Check Engine** (claim-to-evidence linking and verifier workflow).
