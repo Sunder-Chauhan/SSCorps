@@ -375,6 +375,7 @@ export async function placeHold(pool: Pool, p: Principal, tenantId: string,
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, placed_at`, [tenantId, input.projectId, input.holdType, input.subjectType, input.subjectId, input.office, p.id, input.reason]);
     const hold = h.rows[0];
     if (!hold) throw new EngineError('INVALID_REQUEST', 'hold not created');
+    await audit(c, tenantId, input.projectId, p, 'PlaceHold', input.subjectType, input.subjectId, 'placed', { hold_id: hold.id, office: input.office, reason: input.reason });
     for (const t of tasks) {
       if (t.state === 'COMPLETED' || t.state === 'CANCELLED') throw new EngineError('INVALID_REQUEST', 'terminal tasks cannot be held');
       let pre: string = t.state;

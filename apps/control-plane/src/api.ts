@@ -11,7 +11,7 @@ import {
   retryTask, reviewVerdict, scopeOf, setEmergencyStop, settleEffects, submitArtifact, verificationCompleted, type EngineConfig,
 } from './engine.ts';
 import { HttpError, Router } from './http.ts';
-import { createDirective, directiveReport, type ModelClient } from './orchestrator.ts';
+import { chatWithAiCeo, createDirective, directiveReport, type ModelClient } from './orchestrator.ts';
 import type { Principal } from './pdp.ts';
 
 export interface ApiDeps { pool: Pool; identity: IdentityAdapter; model: ModelClient; engine: EngineConfig; workloadKey: string; tenantId: string }
@@ -68,7 +68,25 @@ const ok = (body: unknown, status = 200) => ({ status, body });
 
 export function buildApi(deps: ApiDeps): Router {
   const t = deps.tenantId;
-  const r = new Router();
+  const router = new Router();
+  // Every refused request leaves an audit row (SOC feed): who was refused, where and why.
+  const r = {
+    add(method: string, path: string, handler: Parameters<Router['add']>[2]): void {
+      router.add(method, path, async (req, body, params) => {
+        try {
+          return await handler(req, body, params);
+        } catch (e) {
+          if (e instanceof HttpError && [401, 403, 423].includes(e.status)) {
+            await withScope(deps.pool, { tenantId: t, actorKind: 'system', actorId: 'control-plane' }, (c) => c.query(
+              `INSERT INTO audit.audit_event (tenant_id, actor_kind, actor_id, action, subject_type, subject_id, decision, detail)
+               VALUES ($1, 'system', 'control-plane', $2, 'route', $3, 'denied', $4)`,
+              [t, `${method} ${path}`, path, { code: e.code, reason: e.message.slice(0, 200) }])).catch(() => undefined);
+          }
+          throw e;
+        }
+      });
+    },
+  };
   const run = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { return wrap(e); } };
 
   r.add('GET', '/health', async () => ok({ status: 'ok', service: 'control-plane' }));
@@ -126,6 +144,16 @@ export function buildApi(deps: ApiDeps): Router {
   read('/v1/side-effects', `SELECT id, task_id, effect_type, target, status, external_ref, resolved_by, updated_at FROM exec.side_effect ORDER BY updated_at DESC LIMIT 100`, 'telemetry');
   read('/v1/runtime-control', `SELECT scope, scope_id, stopped, changed_by, reason, changed_at FROM org.runtime_control ORDER BY changed_at DESC`, 'telemetry');
   read('/v1/employees', `SELECT id, department_id, title, role_class, ai_tier, status FROM org.employee ORDER BY department_id, id`, 'telemetry');
+  read('/v1/usage', `SELECT employee_id, model_id, count(*)::int AS calls, sum(input_tokens)::int AS input_tokens, sum(output_tokens)::int AS output_tokens,
+      sum(cost)::text AS cost FROM finops.usage_record GROUP BY employee_id, model_id ORDER BY sum(cost) DESC`, 'telemetry');
+  read('/v1/soc', `SELECT id, actor_kind, actor_id, action, subject_type, subject_id, decision, detail, created_at FROM audit.audit_event
+      WHERE decision IN ('denied', 'stopped', 'lifted') OR action IN ('PlaceHold', 'ReleaseHold', 'RecordSideEffectResult', 'DispatchSideEffect')
+      ORDER BY id DESC LIMIT 200`, 'telemetry');
+  r.add('POST', '/v1/chat', async (req, body) => {
+    const p = await human(deps, req); const b = obj(body);
+    return ok(await run(() => chatWithAiCeo({ pool: deps.pool, model: deps.model, tokenKey: deps.engine.tokenKey }, p, t,
+      { projectId: str(b, 'project_id'), message: str(b, 'message') })));
+  });
   read('/v1/verifications', `SELECT task_id, artifact_digest, verifier_id, overall, per_claim, created_at FROM assurance.verification_record ORDER BY created_at DESC LIMIT 100`, 'telemetry');
 
   // ---- workloads (Python worker / verifier processes)
@@ -151,5 +179,5 @@ export function buildApi(deps: ApiDeps): Router {
     const w = workload(deps, req, 'verifier');
     return ok({ state: await run(() => verificationCompleted(deps.pool, w.employeeId, t, id)) });
   });
-  return r;
+  return router;
 }

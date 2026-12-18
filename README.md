@@ -68,6 +68,7 @@ pnpm run check                # every quality gate: docs, secrets, licences, typ
 ### Phase 5 — Code Foundation
 - [Dependency & Licence Register (`SSC-ARC-006`)](architecture/DEPENDENCY-REGISTER.md) · [IDE & AI Tool Adapters (`SSC-INT-001`)](integrations/ide/README.md) · [Skills (`SSC-SKL-001`)](skills/README.md) · [Templates (`SSC-TPL-001`)](templates/README.md) · [Evaluations (`SSC-EVL-001`)](evals/README.md)
 - [Phase 6 Implementation Record (`SSC-ARC-007`)](architecture/PHASE-6-IMPLEMENTATION.md): AI CEO orchestrator, task engine, worker, gateway, verifier and memory (maker draft, `M5` not approved).
+- [Phase 7 Command Center Record (`SSC-ARC-008`)](architecture/PHASE-7-COMMAND-CENTER.md): approvals, holds, SOC, audit, budget, AI CEO chat, emergency stop (maker draft, `M6` not approved).
 - Code: `apps/control-plane`, `apps/command-center`, `packages/{contracts,db,adapters,cli}`, `runtime/` (Python worker/gateway/verifier), `deploy/compose.yaml`, `.github/workflows/ci.yml`.
 
 ### Working Rules for AI Sessions

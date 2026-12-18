@@ -38,6 +38,13 @@ class MockProvider:
         prompt = json.dumps(payload, sort_keys=True)
         if purpose == "plan":
             output = json.dumps(self._plan(str(payload.get("objective", ""))), sort_keys=True)
+        elif purpose == "chat":
+            facts = payload.get("facts", {})
+            output = (
+                f"Status from the platform record: tasks by state {json.dumps(facts.get('tasks_by_state', {}), sort_keys=True)}, "
+                f"{facts.get('pending_approvals', 0)} approvals waiting for you, {facts.get('active_holds', 0)} active holds. "
+                "I can propose next steps; approvals and hold releases stay with you."
+            )
         elif purpose == "review":
             output = json.dumps({"decision": "pass", "findings": []})
         else:

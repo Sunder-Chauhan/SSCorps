@@ -121,4 +121,18 @@ describe.skipIf(!hasDb)('end-to-end company flow (mock provider)', { timeout: 24
     const spend = await h.owner.query<{ spent: string }>('SELECT spent::text FROM finops.budget WHERE project_id = $1', [h.projectId]);
     expect(Number(spend.rows[0]?.spent)).toBeGreaterThan(0);
   });
+
+  it('Command Center: AI CEO chat separates facts from claims; refusals reach the SOC feed', async () => {
+    const chat = await h.call('POST', '/v1/chat', ceo, { project_id: h.projectId, message: 'What is waiting for me?' });
+    expect(chat.status).toBe(200);
+    expect((chat.body.facts as { source: string; pending_approvals: number }).source).toBe('telemetry');
+    expect((chat.body.facts as { pending_approvals: number }).pending_approvals).toBe(0);
+    expect((chat.body.reply as { source: string }).source).toBe('claim');
+    expect((await h.call('POST', '/v1/emergency-stop', h.session('dev', ['developer']), { scope: 'global', stopped: false, reason: 'x' })).status).toBe(403);
+    const soc = await h.call('GET', '/v1/soc', ceo);
+    expect((soc.body.rows as { decision: string; action: string }[]).some((r) => r.decision === 'denied' && r.action === 'POST /v1/emergency-stop')).toBe(true);
+    for (const path of ['/v1/usage', '/v1/budget', '/v1/events', '/v1/audit', '/v1/side-effects', '/v1/employees', '/v1/verifications']) {
+      expect((await h.call('GET', path, ceo)).status, path).toBe(200);
+    }
+  });
 });

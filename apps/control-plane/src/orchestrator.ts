@@ -35,6 +35,18 @@ export class GatewayModelClient implements ModelClient {
   }
 }
 
+/** Short-lived capability token for the AI CEO's own model calls (5 minutes, model gateway only). */
+function aiCeoToken(tokenKey: string, tenantId: string, projectId: string, streamId: string): string {
+  const iat = Math.floor(Date.now() / 1000);
+  const claims: CapabilityToken = {
+    token_id: randomUUID(), iss: 'control-plane', aud: ['model-gateway'], sub: 'ai-ceo', spec_version: 1, task_id: streamId,
+    attempt_id: randomUUID(), tenant_id: tenantId, project_ids: [projectId], department_id: 'executive', ai_tier: 2,
+    allowed_tools: [], allowed_model_classes: ['standard'], budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal',
+    residency_policy: 'any', iat, exp: iat + 300,
+  };
+  return signToken(claims, tokenKey);
+}
+
 const MAX_TASKS = 12;
 const MAX_STEPS = 8;
 
@@ -99,14 +111,7 @@ export async function createDirective(deps: OrchestratorDeps, human: Principal, 
     return id;
   });
   // Planning call through the Model Gateway as the AI CEO (stream = directive id).
-  const iat = Math.floor(Date.now() / 1000);
-  const claims: CapabilityToken = {
-    token_id: randomUUID(), iss: 'control-plane', aud: ['model-gateway'], sub: 'ai-ceo', spec_version: 1, task_id: directiveId,
-    attempt_id: randomUUID(), tenant_id: tenantId, project_ids: [input.projectId], department_id: 'executive', ai_tier: 2,
-    allowed_tools: [], allowed_model_classes: ['standard'], budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal',
-    residency_policy: 'any', iat, exp: iat + 300,
-  };
-  const result = await deps.model.generate(signToken(claims, deps.tokenKey), { purpose: 'plan', input: { objective: input.objective } });
+  const result = await deps.model.generate(aiCeoToken(deps.tokenKey, tenantId, input.projectId, directiveId), { purpose: 'plan', input: { objective: input.objective } });
   const ai: Principal = { kind: 'employee', id: 'ai-ceo' };
   return withScope(deps.pool, scopeOf(ai, tenantId, input.projectId), async (c) => {
     const deptRows = await c.query<{ id: string }>('SELECT id FROM org.department');
@@ -146,4 +151,28 @@ export async function directiveReport(pool: Pool, p: Principal, tenantId: string
     for (const t of tasks.rows as { state: string }[]) byState[t.state] = (byState[t.state] ?? 0) + 1;
     return { directive: d.rows[0], tasks: tasks.rows, by_state: byState, spend: spend.rows[0], source: 'telemetry' };
   });
+}
+
+/**
+ * AI CEO chat. Facts come from the database and are labelled telemetry; the AI CEO's words are
+ * returned separately and labelled as a claim. The chat can explain and propose; it cannot approve,
+ * release holds or change state (those are separate, PDP-checked human actions).
+ */
+export async function chatWithAiCeo(deps: OrchestratorDeps, human: Principal, tenantId: string,
+  input: { projectId: string; message: string }): Promise<Record<string, unknown>> {
+  authorize(human, 'read');
+  if (!input.message.trim() || input.message.length > 2000) throw new EngineError('INVALID_REQUEST', 'message must be 1–2000 characters');
+  const facts = await withScope(deps.pool, scopeOf(human, tenantId, input.projectId), async (c) => {
+    const byState = await c.query<{ state: string; n: number }>('SELECT state, count(*)::int AS n FROM work.task WHERE project_id = $1 GROUP BY state', [input.projectId]);
+    const pendingApprovals = await c.query<{ n: number }>("SELECT count(*)::int AS n FROM assurance.approval_request WHERE project_id = $1 AND status = 'pending'", [input.projectId]);
+    const holds = await c.query<{ n: number }>('SELECT count(*)::int AS n FROM assurance.hold WHERE project_id = $1 AND released_at IS NULL', [input.projectId]);
+    const budget = await c.query<{ ceiling: string; spent: string }>('SELECT ceiling::text, spent::text FROM finops.budget WHERE project_id = $1', [input.projectId]);
+    return { tasks_by_state: Object.fromEntries(byState.rows.map((r) => [r.state, r.n])), pending_approvals: pendingApprovals.rows[0]?.n ?? 0,
+      active_holds: holds.rows[0]?.n ?? 0, budget: budget.rows[0] ?? null };
+  });
+  const stream = randomUUID();
+  const reply = await deps.model.generate(aiCeoToken(deps.tokenKey, tenantId, input.projectId, stream), { purpose: 'chat', input: { message: input.message, facts } });
+  await withScope(deps.pool, scopeOf(human, tenantId, input.projectId), (c) =>
+    audit(c, tenantId, input.projectId, human, 'ChatWithAiCeo', 'chat', stream, 'answered', { message: input.message.slice(0, 200) }));
+  return { facts: { source: 'telemetry', ...facts }, reply: { source: 'claim', author: 'ai-ceo', text: reply.output, evidence_event: reply.event_id } };
 }

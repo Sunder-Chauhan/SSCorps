@@ -91,3 +91,5 @@ desktop.ini
 
 # Local runtime state (sandbox effects, pilot data)
 .sscorps/
+# Agent worktrees (local only)
+.claude/worktrees/

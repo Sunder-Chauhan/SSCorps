@@ -71,7 +71,7 @@ class Gateway:
         if claims["tenant_id"] != self.cfg.tenant_id:
             raise GatewayError(403, "DENIED", "tenant")
         purpose = body.get("purpose")
-        if purpose not in ("plan", "step", "review"):
+        if purpose not in ("plan", "step", "review", "chat"):
             raise GatewayError(400, "INVALID_REQUEST", "purpose")
         payload = body.get("input")
         if not isinstance(payload, dict):

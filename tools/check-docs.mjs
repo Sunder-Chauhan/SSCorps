@@ -5,7 +5,7 @@ import path from 'node:path';
 const root = process.argv[2] ?? '.';
 // Known illustrative IDs used as examples inside schema documents, not real documents.
 const EXAMPLE_IDS = new Set(['SSC-SOP-ENG-001']);
-const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'dist', '.pytest_cache', '.ruff_cache']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', 'dist', '.pytest_cache', '.ruff_cache', '.claude', '.sscorps']);
 const files = [];
 (function walk(d) {
   for (const e of fs.readdirSync(d, { withFileTypes: true })) {
