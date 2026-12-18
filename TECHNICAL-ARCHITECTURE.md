@@ -75,7 +75,7 @@ flowchart LR
     CP --> IdP["OIDC Identity Provider"]
     CP --> Vault["Secret Vault"]
     RT -->|"gateway process only"| Vault
-    RT --> OBJ["Object Storage\n(encrypted artifacts)"]
+    RT -->|"pre-signed, task-scoped URLs"| OBJ["Object Storage\n(encrypted artifacts)"]
     CP --> OTel["OTel Collector"]
     RT --> OTel
     OTel --> DB
@@ -88,7 +88,7 @@ flowchart LR
 |---|---|---|---|
 | **Z0 — Public / Browser** | Command Center SPA, any user device | Untrusted | Only authenticated HTTPS to the Control Plane; no secrets, no direct DB/model/tool access; CSP + CSRF tokens (`SSC-SEC-003`). |
 | **Z1 — Control Plane** | TS API, PDP, approval/hold services, scheduler, registry | Trusted service | Authenticates humans via OIDC; mints capability tokens; only zone allowed to record human approvals. |
-| **Z2a — Worker processes** | `worker` role: LLM-directed AI employees, memory/retrieval/Humanizer adapters | **Semi-trusted** (runs LLM-directed logic) | Own workload identity; acts only with a capability token; DB role `sscorps_runtime` without `BYPASSRLS`; **no vault access; network egress only to the gateway service, control plane and PostgreSQL**. |
+| **Z2a — Worker processes** | `worker` role: LLM-directed AI employees, memory/retrieval/Humanizer adapters | **Semi-trusted** (runs LLM-directed logic) | Own workload identity; acts only with a capability token; DB role `sscorps_runtime` without `BYPASSRLS`; **no vault access; network egress only to the gateway service, control plane, PostgreSQL, the OTel collector (OTLP) and object storage via pre-signed task-scoped URLs**. |
 | **Z2b — Gateway processes** | `gateway` role: Model Gateway, Tool Gateway, MCP client manager | Trusted service (deterministic code, no LLM-directed control flow) | Separate process/container and workload identity; sole holder of vault read for provider/tool credentials; sole egress to model providers and registered tool destinations; verifies capability token on every call. |
 | **Z3 — Verifier Pool** | `verifier` role: independent verifier workers | Trusted for verdicts only | Separate process, workload identity, queue and DB role `sscorps_verifier`; calls models/tools only through Z2b with verifier tokens; cannot read maker working memory or checkpoints; cannot write maker artifacts. |
 | **Z4 — Sandbox** | Code execution, file parsing, MCP servers with filesystem/shell | **Untrusted** | No network by default; ephemeral filesystem; resource caps; **fail closed — never host fallback** (`CVE-2026-2275` lesson). |
@@ -127,6 +127,7 @@ flowchart TB
         PG[("PostgreSQL + pgvector")]
         OBJ[("Object storage")]
         VLT["Secret Vault"]
+        OTC["OTel Collector\n(redacted spans)"]
     end
     subgraph Z6["Z6 External"]
         LLM["Model Providers"]
@@ -153,10 +154,14 @@ flowchart TB
     API --> PG
     WRK -->|"role sscorps_runtime, RLS"| PG
     VER -->|"role sscorps_verifier, RLS"| PG
-    WRK --> OBJ
+    WRK -->|"pre-signed URL"| OBJ
+    WRK -->|"OTLP"| OTC
+    MGW -->|"OTLP"| OTC
+    VER -->|"OTLP"| OTC
+    OTC --> PG
 ```
 
-The **only** network paths out of Z2a are to Z2b gateways, the control plane and PostgreSQL; this is what `RB-02` step 3 tests.
+The **only** network paths out of Z2a are to Z2b gateways, the control plane, PostgreSQL, the OTel collector and object storage (pre-signed, task-scoped URLs only); no internet, provider, tool-destination, vault or metadata-endpoint access. This is what `RB-02` step 3 tests.
 
 ---
 
@@ -234,6 +239,7 @@ stateDiagram-v2
     PENDING_APPROVAL --> DRAFT: Changes requested
     ACTIVE --> SUSPENDED: Human/CISO action, KPI breach, incident
     SUSPENDED --> ACTIVE: Re-approval recorded
+    ACTIVE --> PENDING_APPROVAL: New spec version submitted (old version stays active)
     ACTIVE --> RETIRED: Decommissioned
     SUSPENDED --> RETIRED: Decommissioned
     RETIRED --> [*]
@@ -347,8 +353,11 @@ stateDiagram-v2
     AWAITING_HUMAN --> COMPLETED: Human approved, no effects
     AWAITING_HUMAN --> READY: Human requested changes
     EXECUTING_EFFECTS --> COMPLETED: All effects COMMITTED / reconciled
-    EXECUTING_EFFECTS --> WAITING_APPROVAL: Effect state UNKNOWN - human reconciliation
-    WAITING_APPROVAL --> EXECUTING_EFFECTS: Effect reconciled by human
+    EXECUTING_EFFECTS --> RECONCILING: Effect state UNKNOWN
+    RECONCILING --> EXECUTING_EFFECTS: Human reconciled, remaining effects pending
+    RECONCILING --> COMPLETED: Human reconciled, all effects settled
+    EXECUTING_EFFECTS --> FAILED: Effect definitively FAILED - no auto-retry
+    EXECUTING_EFFECTS --> EXECUTING_EFFECTS: Lease lost - new attempt resumes here
     IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold (any non-terminal state)
     ON_HOLD --> READY: Hold released by accountable human or Human CEO
     FAILED --> READY: Human/owner retry
@@ -361,6 +370,7 @@ Rules not drawn as arrows (to keep the diagram readable):
 - **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). Release returns the task to `READY`; verification and approvals must then be re-run if the digest changed.
 - **Cancellation:** any non-terminal state → `CANCELLED` on `CancelTask` or rejection (human or owning executive per `SSC-GOV-002`). In `EXECUTING_EFFECTS`, already `COMMITTED` effects are not undone automatically; compensation needs its own approved task.
 - **Emergency stop:** `global_state = PAUSED/STOPPED` moves `READY`/`RUNNING` tasks to `PAUSED`; lifting a global stop is Human CEO only.
+- **`RECONCILING`** is used only for effects in state `UNKNOWN`; `WAITING_APPROVAL` is used only for budget, scope and tool requests raised in `RUNNING`. Resolution is human-only in both.
 - `COMPLETED` is reachable only through review + independent verification + assurance clearance; external effects only from `EXECUTING_EFFECTS` (§12.3).
 
 ### 11.3 Scheduling and Delegation
@@ -398,10 +408,10 @@ Full entity model, relationships, `RLS` design and recovery algorithms are in [D
 ### 12.3 External Side Effects & Recovery
 
 0. **External effects are never dispatched from `RUNNING`.** During `RUNNING` an employee may only *propose* effects: each proposed effect (type, target, full content, schedule) is part of the submitted artifact and therefore covered by its digest. Dispatch happens only in state `EXECUTING_EFFECTS`, which is reachable solely after senior review, a passing independent verification record, the required `CISO`/`CLO`/`CQO` assurance clearance **and** (for Tier 4) human approval — all bound to the **same** artifact digest. Internal writes (`write_internal` tools) are not external effects.
-1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**; the engine refuses the intent unless the task is in `EXECUTING_EFFECTS` and the verification, clearance and approval records match the current artifact digest.
-2. The Tool Gateway dispatches the effect passing the idempotency key to the external system where supported.
+1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**; the intent is written only through the SECURITY DEFINER function `exec.record_side_effect_intent()` (the `sscorps_runtime` role has no direct `INSERT`/`UPDATE` on `exec.side_effect`), which refuses it unless the task is in `EXECUTING_EFFECTS` and the verification, clearance and approval records match the current artifact digest.
+2. The Tool Gateway (Z2b) **re-checks** task state and the digest-bound verification, clearance and approval records itself before dispatch (it never trusts the worker's claim), then dispatches the effect passing the idempotency key to the external system where supported.
 3. The result is recorded as `COMMITTED` (with external reference) or `FAILED`.
-4. **After a crash**, recovery replays from the last checkpoint. For a side effect left in `DISPATCHED`/`UNKNOWN`, the runtime **does not resend**; it runs the integration's reconciliation query (look up by idempotency key / external reference). If the integration cannot be queried, the task goes to `WAITING_APPROVAL` with a `side_effect_reconciliation` request for a human.
+4. **After a crash**, a task already in `EXECUTING_EFFECTS` is resumed **in `EXECUTING_EFFECTS`** by a new attempt; it never returns to `READY`/`RUNNING`, so the maker pipeline is not re-run after effects were committed. `INTENT_RECORDED` effects may be dispatched only after the gateway re-check in step 2. For a side effect left in `DISPATCHED`/`UNKNOWN`, the runtime **does not resend**; it runs the integration's reconciliation query (look up by idempotency key / external reference). If the integration cannot be queried, the task goes to `RECONCILING` for a human; a definitively `FAILED` effect moves the task to `FAILED` (a retry is a new, separately approved task).
 
 ```mermaid
 sequenceDiagram
@@ -535,20 +545,31 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 | 3 | `AssuranceClearance` | Independent `CISO`/`CLO`/`CQO` office verifier (AI or human) per scope |
 | 4 | `HumanApproval` | Named human roles only, step-up auth; plus `CounselAttestation` where required |
 
-- **Approval policy table** (versioned data, read by the PDP) maps every `SSC-GOV-002` §2 row to its gates. Key rows:
+- **Approval policy table** (versioned data, read by the PDP) maps **every** `SSC-GOV-002` §2 row to its gates; this table is the initial content and must be kept row-for-row in sync with the matrix (a mismatch is a release blocker). Gates are listed in order; all records bind to the same subject digest. Where this table is stricter than the matrix (e.g. human-only hold release) the stricter rule applies.
 
-| `SSC-GOV-002` activity | Required records (all bound to the same digest) |
+| `SSC-GOV-002` §2 activity | Required gate records |
 |---|---|
-| Production deploy / DNS / destructive migration | `AssuranceClearance` (`CISO` + `CQO` + `CLO`) → `HumanApproval` (`human_ceo` or authorized `human_admin`) |
-| Formal risk acceptance `RA-*` | `CISO` (+`CLO`) review → `HumanApproval` (`human_ceo` only) |
-| Security exception `EXC-*` (Medium/Low) | `AssuranceClearance` (`CISO`, +`CLO` if privacy) + `CQO` compensating-control check; renewal >1 → `human_ceo` |
-| Contracts, privacy policy, ToS, DPAs | `AssuranceClearance` (`CLO` + `CQO`) → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
-| External incident / regulatory notification | `CISO` + `CLO` drafts → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
-| `AGPL`/`GPL` adoption | `CLO` + `CISO` → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
-| Financial spend / budget increase | `HumanApproval` (`human_ceo`) |
-| Outbound sends / campaigns | `AssuranceClearance` (`CLO` + `CQO`) → `HumanApproval` |
-| AI employee creation/expansion, Tier 3–4 or privileged | `CHRO` + `CISO` review → `HumanApproval` (`human_ceo` only) |
-| Constitution / Authority Matrix amendment | `CISO` + `CLO` + `CQO` review → `HumanApproval` (`human_ceo` only) |
+| Research & OSS repository audits | `AssuranceClearance` (`CQO` + `CLO` license); `AGPL`/`GPL` adoption or paid SaaS → `CounselAttestation` (AGPL/GPL) + `HumanApproval` (`human_ceo`) |
+| Project scoping & PRD sign-off | `ExecutiveSignoff` (`CPO`) + `AssuranceClearance` (`CQO`); major scope/budget shift → `HumanApproval` (`human_ceo`) |
+| System & database architecture | `ExecutiveSignoff` (`CTO` + `CDO`) + `AssuranceClearance` (`CISO`); production infra / vendor commitment → `HumanApproval` (`human_ceo`) |
+| Application coding & dev testing | Non-author review + `AssuranceClearance` (`CQO`); critical merge → `HumanApproval` (`human_developer`) if configured |
+| UI/UX design & craft audits | `AssuranceClearance` (`CQO`) + Humanizer check; brand/key flows → human review |
+| Automated code scans | CI gate result (failures block merge); `CQO` telemetry check |
+| Threat modeling, SAST/DAST/SCA, `RLS` tests | `AssuranceClearance` (`CISO` + independent red/blue check); formal waiver → `RA-*` row |
+| Security exception `EXC-*` (Medium/Low) | `AssuranceClearance` (`CISO`, +`CLO` if privacy/legal) + `AssuranceClearance` (`CQO` compensating control); renewal > 1 → `HumanApproval` (`human_ceo`) |
+| Formal risk acceptance `RA-*` | `CISO` + `CLO` review → `AssuranceClearance` (`CQO` expiry & mitigation) → `HumanApproval` (`human_ceo` only, written) |
+| Release security review & go/no-go | `AssuranceClearance` (`CISO` + `CLO` + `CQO`, independent verifier); production deploy → "Production deployment" row |
+| External incident / regulatory notification | `CISO` + `CLO` drafts → `AssuranceClearance` (`CQO` evidence & timeline) → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
+| Production secrets, vault, key rotation | `ExecutiveSignoff` (`CISO` + `CTO`) + `AssuranceClearance` (`CISO`) → `HumanApproval` (`human_ceo` or authorized `human_admin`) |
+| Open-source adoption (`MIT`/`Apache` vs `AGPL`/`GPL`) | `ExecutiveSignoff` (`CLO`) + `AssuranceClearance` (`CISO` supply chain); `AGPL`/`GPL` → `CounselAttestation` + `HumanApproval` (`human_ceo`) |
+| Contracts, privacy policy, ToS, DPAs | `ExecutiveSignoff` (`CLO`) + `AssuranceClearance` (`CQO` citation) → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
+| Financial spend, API cap increases, invoices | `ExecutiveSignoff` (`CFO`) + AI CEO budget trace → `HumanApproval` (`human_ceo`) |
+| Outbound emails, campaigns, social posts | `ExecutiveSignoff` (`CMO`) + `AssuranceClearance` (`CLO` anti-spam + `CQO`) → `HumanApproval` before live send/resume |
+| Customer support replies | `AssuranceClearance` (`CQO` sampling) + Humanizer; refunds, SLAs, legal complaints → escalate to a human |
+| Production deployment / DNS / destructive migration | `ExecutiveSignoff` (`CTO` + `COO`) + `AssuranceClearance` (`CISO` + `CQO` + `CLO`) → `HumanApproval` (`human_ceo` or authorized `human_admin`) |
+| Cross-project pattern promotion | `ExecutiveSignoff` (`CDO`) + `AssuranceClearance` (`CISO` + `CLO` + `CQO`); policy exception → `HumanApproval` (`human_admin`) |
+| AI employee creation, expansion, suspension | `ExecutiveSignoff` (`CHRO` + AI CEO) + `AssuranceClearance` (`CISO`); Tier 3–4 / privileged → `HumanApproval` (`human_ceo` only); suspension is a safety action (§9.1) |
+| Constitution / Authority Matrix amendment | `AssuranceClearance` (`CISO` + `CLO` + `CQO`) → `HumanApproval` (`human_ceo` only, ratification) |
 
 - **`CounselAttestation`** is recorded by a `human_admin` or `human_ceo` with a reference to qualified counsel's written sign-off (counsel are not system users); it never replaces the `HumanApproval`.
 - Risk acceptances (`RA-*`) and security exceptions (`EXC-*`) are approval subtypes with the limits of `SSC-SEC-001` §1.4; their **content** is stored in the private store (not this public repo).
@@ -572,7 +593,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 
 | Topology | Shape | Use |
 |---|---|---|
-| **Local** | Docker Compose: `control-plane`, `agent-runtime` (N workers), `postgres` (+`pgvector`), `otel-collector`, local sandbox runtime; secrets from a local vault/`.env` outside Git | Development, single-operator use, offline-capable work with local models |
+| **Local** | Docker Compose: `control-plane`, `agent-runtime` as separate `worker` (×N), `gateway` and `verifier` containers, `postgres` (+`pgvector`), `otel-collector`, local sandbox runtime; secrets from a local vault/`.env` outside Git | Development, single-operator use, offline-capable work with local models |
 | **Cloud** | Container platform for both deployables; managed PostgreSQL with `pgvector`, PITR and private networking; managed secret vault/KMS; object storage; Kubernetes with `agent-sandbox` **only** when sandbox volume or isolation needs exceed single-host containers | Multi-tenant or team deployments |
 | **Hybrid** | Control plane + database in cloud; `worker`, `gateway` (and optionally `verifier`) processes on operator hardware as **separate containers with separate identities**, connecting **outbound only** (mTLS); the site gateway holds region-local provider credentials; tenants whose residency requires it are pinned to that site's workers + gateway + in-region models | Data-residency or cost-sensitive tenants |
 
@@ -580,17 +601,23 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 flowchart LR
     subgraph Local["Local - Docker Compose"]
         lcp["control-plane"] --- lpg[("postgres + pgvector")]
-        lrt["agent-runtime xN"] --- lpg
-        lrt --- lsb["rootless sandbox"]
+        lrt["worker xN"] --- lpg
+        lrt --> lgw["gateway"]
+        lvr["verifier"] --- lpg
+        lvr --> lgw
+        lgw --- lsb["rootless sandbox"]
     end
     subgraph Cloud["Cloud"]
         ccp["control-plane (containers)"] --- cpg[("managed postgres\nPITR, private net")]
-        crt["agent-runtime pool"] --- cpg
-        crt --- k8s["agent-sandbox\n(gVisor/Kata)"]
+        crt["worker pool"] --- cpg
+        crt --> cgw["gateway pool"]
+        cvr["verifier pool"] --- cpg
+        cvr --> cgw
+        cgw --- k8s["agent-sandbox\n(gVisor/Kata)"]
     end
     subgraph Hybrid["Hybrid"]
         hcp["cloud control-plane + DB"]
-        hrt["on-prem / in-region workers"] -->|"outbound mTLS only"| hcp
+        hrt["on-prem worker + gateway (+ verifier)\nseparate containers + identities"] -->|"outbound mTLS only"| hcp
     end
 ```
 

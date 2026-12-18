@@ -44,3 +44,24 @@
 - 17 `VER-P2-*` findings whose text is only in the private record — `CANNOT_VERIFY` here.
 - `OQ-ARC-01`–`06` (IdP, OPA/Cedar audit, private vault, model providers, secret vault, `pgvector` tuning).
 - Human CEO `M3` decision (Phase 2 + Phase 3) and Phase 4 approval.
+
+---
+
+## 4. Round 2 — Response to Re-Verification (`SSC-VAL-P24-003`, HEAD `25f3e41`)
+
+**Stance:** these are maker changes, not yet independently re-verified.
+
+| Finding | Change made | Where |
+|---|---|---|
+| `VER-P34R-001` | A task in `EXECUTING_EFFECTS` resumes there after a lost lease, never in `READY`/`RUNNING`. Intents dispatch only after the gateway re-check. | `SSC-ARC-001` §11.2, §12.3; `SSC-ARC-004` §4.2 |
+| `VER-P34R-002` | Separate `RECONCILING` state (only for effects whose state is `UNKNOWN`); added `EXECUTING_EFFECTS → FAILED`. `WAITING_APPROVAL` is limited to budget, scope and tool requests. | `SSC-ARC-001` §11.2 |
+| `VER-P34R-003` | Intents and results are written only through SECURITY DEFINER functions that enforce task state and digest records; `sscorps_runtime` has no direct DML on `exec.side_effect`. The gateway re-checks before dispatch; new `GATE_RECHECK_FAILED` code. | `SSC-ARC-001` §12.3; `SSC-ARC-004` §3; `SSC-ARC-003` §6 |
+| `VER-P34R-004` | Z2a egress now explicitly includes the OTel collector and object storage (pre-signed, task-scoped URLs only); diagrams and the `RB-02` step 3 test updated. | `SSC-ARC-001` §4; `RB-02` |
+| `VER-P34R-005` | The approval policy table now maps all 21 `SSC-GOV-002` §2 rows, including the `CQO` gates for `RA-*` and incident notification, production secrets, vendor commitments and pattern promotion. | `SSC-ARC-001` §17.3 |
+| `VER-P34R-006` | Workload-identity block moved after registration step 4. | `RB-03` |
+| `VER-P34R-007` | Subject keys are wrapped by an external KMS key. Every restore replays the deletion tombstones and destroys those keys again; the residual backup window is stated. | `SSC-ARC-004` §4, §6 |
+| `VER-P34R-008` | Added the `gate_record` entity; `attempt` keyed by `execution_id`; `side_effect` carries `artifact_digest` and the full status list including `CANCELLED_BEFORE_COMMIT`. | `SSC-ARC-004` §2 |
+| `VER-P34R-009` | Local, cloud and hybrid topology now show separate `worker`, `gateway` and `verifier` containers. | `SSC-ARC-001` §19 |
+| Partials 006/007/009/012/016 | Spec-change arrow in the employee lifecycle; `NOT_FOUND` added to the catalogue; `ConsentRecorded` and `ExecutionResumed` events added; `PLAN` hold, gate-record relation and OTel in the diagrams; `RB-08` resumption past committed effects is now a human decision. | `SSC-ARC-001` §4, §9.1; `SSC-ARC-003` §2.1, §6; `SSC-ARC-004` §2; `RB-08` |
+
+Maker self-check: docs checker reports 0 broken links, 64 unique IDs, 16 Mermaid blocks; the only unresolved reference is still the example `SSC-SOP-ENG-001`. Mermaid rendering is `CANNOT_VERIFY`.

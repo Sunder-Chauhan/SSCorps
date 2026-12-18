@@ -52,6 +52,8 @@ erDiagram
     HOLD }o--o| TASK : blocks
     HOLD }o--o| ARTIFACT : blocks
     HOLD }o--o| EMPLOYEE : blocks
+    HOLD }o--o| PLAN : blocks
+    GATE_RECORD }o--o| ARTIFACT : clears_digest_of
     BUDGET ||--o{ RESERVATION : backs
     MODEL_CALL ||--|| USAGE_RECORD : costs
     KNOWLEDGE_OBJECT ||--o{ KNOWLEDGE_VERSION : versions
@@ -70,15 +72,16 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | `directive` | `project_id`, `objective`, `constraints`, `budget_ceiling`, `created_by_human_id`, `status` |
 | `plan` | `directive_id`, `version`, `digest`, `proposed_by_employee_id`, `approval_ref?` |
 | `task` | `plan_id`, `department_id`, `required_role_class`, `state` (`SSC-ARC-001` §11.2), `maker_id?`, `senior_reviewer_id?`, `verifier_id?`, `priority`, `not_before`, `deadline`, `evidence_contract` |
-| `attempt` | `task_id`, `employee_id`, `spec_version`, `lease_owner`, `lease_expires_at`, `status`, `error_code?` |
+| `attempt` | `execution_id`, `task_id` (denormalized), `employee_id`, `spec_version`, `lease_owner`, `lease_expires_at`, `status`, `error_code?` |
 | `checkpoint` | `attempt_id`, `step_seq`, `state_json`, `state_schema_version`, `sha256`, `pinned_knowledge[]` |
 | `event` | `stream_id`, `seq`, `event_type`, `payload_json`, `prev_hash`, `hash`, `tenant_id`, `created_at` — insert-only |
 | `execution` | `task_id`, `status`, `current_attempt_id`, `last_checkpoint_id` — groups the attempt chain of one task |
 | `consent_artifact` | `subject_ref`, `notice_version`, `purposes[]`, `channel`, `action (granted\|withdrawn)`, `recorded_at`, `evidence_digest` — insert-only |
-| `side_effect` | `attempt_id`, `step_seq`, `effect_type`, `target`, `idempotency_key`, `approval_ref?`, `status`, `external_ref?` |
+| `side_effect` | `attempt_id`, `step_seq`, `effect_type`, `target`, `idempotency_key`, `artifact_digest`, `status (INTENT_RECORDED\|DISPATCHED\|COMMITTED\|FAILED\|UNKNOWN\|CANCELLED_BEFORE_COMMIT)`, `external_ref?` |
 | `artifact` | `task_id`, `version`, `digest`, `storage_ref`, `submitted_by`, `evidence_refs[]`, `untested_scope[]` |
 | `verification_record` | `artifact_digest`, `verifier_id`, `office`, `per_claim_json`, `overall`, `session_id` |
 | `approval_request` / `approval_decision` | `subject_type`, `subject_id`, `subject_digest`, `tier`, `required_roles[]`, `status`; decision: `approver_human_id`, `decision`, `step_up_at`, `decided_at` |
+| `gate_record` | `gate_kind (executive_signoff\|assurance_clearance\|human_approval\|counsel_attestation)`, `subject_type`, `subject_id`, `subject_digest`, `office?`, `decided_by`, `decision`, `counsel_reference?`, `decided_at` — insert-only; maker ≠ decider enforced by constraint |
 | `hold` | `hold_type`, `subject_type`, `subject_id`, `placed_by_office`, `reason_ref`, `released_at?`, `released_by?` |
 | `usage_record` | `model_call_id`, `model_id`, `price_version`, `input_tokens`, `output_tokens`, `cost`, `task_id`, `project_id`, `employee_id`, `source: provider_reported` |
 
@@ -93,7 +96,7 @@ Key attributes (all IDs are UUIDs; all times UTC):
 |---|---|---|
 | `sscorps_migrator` | CI migration job (approved) | DDL only; never used at runtime |
 | `sscorps_control` | Control plane | DML on `org`, `iam`, `work`, `assurance` decisions, `finops` budgets; subject to `RLS` |
-| `sscorps_runtime` | Agent workers | DML on `exec`, `knowledge` (proposals, chunks), `telemetry`, insert-only `audit`; **no** access to approval decision tables or `knowledge.private_provenance` |
+| `sscorps_runtime` | Agent workers | DML on `exec` **except** `exec.side_effect` (written only via SECURITY DEFINER functions `exec.record_side_effect_intent()` / `exec.record_side_effect_result()`, which enforce task state and digest records), `knowledge` (proposals, chunks), `telemetry`, insert-only `audit`; **no** access to approval decision tables or `knowledge.private_provenance` |
 | `sscorps_verifier` | Verifier pool | Read artifacts/evidence; insert `verification_record`; no access to maker working state |
 | `sscorps_audit_ro` | Independent auditors, exports | Read-only, still `RLS` bound |
 
@@ -108,7 +111,7 @@ No application role has `BYPASSRLS` or table ownership.
 
 - A step is **committed** only when its checkpoint, its events and its outbox rows are written in one transaction.
 - `exec.events` is insert-only for every app role (no `UPDATE`/`DELETE` grants); each row stores `prev_hash` and `hash = sha256(prev_hash || canonical_json(payload))` per stream.
-- **Personal data in immutable logs:** events and audit payloads carry personal data only as (a) opaque references (`subject_ref` UUID) or (b) fields encrypted with a **per-subject key** held in `privacy.subject_keys`. The hash chain covers the ciphertext. Erasure destroys the subject key (crypto-shredding), so the chain stays verifiable while the personal data becomes unrecoverable.
+- **Personal data in immutable logs:** events and audit payloads carry personal data only as (a) opaque references (`subject_ref` UUID) or (b) fields encrypted with a **per-subject key** held in `privacy.subject_keys`, whose key material is wrapped by an external KMS key (`privacy.subject_keys` stores only wrapped keys). The hash chain covers the ciphertext. Erasure destroys the subject key (crypto-shredding), so the chain stays verifiable while the personal data becomes unrecoverable.
 - `(scope, idempotency_key)` is unique; the stored `result_digest` (and result reference) is returned on replay.
 - Checkpoint state is canonical JSON validated against `state_schema_version`; no language-native serialization.
 
@@ -116,7 +119,7 @@ No application role has `BYPASSRLS` or table ownership.
 
 1. Expired leases are detected by any worker during claim; the attempt is marked `ABANDONED` and the task returns to `READY` (or `FAILED` if attempts are exhausted).
 2. A new attempt loads the latest checkpoint whose `sha256` verifies; steps with `seq ≤ checkpoint.step_seq` are skipped.
-3. Open side effects for the task are processed **before** any new step: `INTENT_RECORDED` (never dispatched) → may dispatch; `DISPATCHED`/`UNKNOWN` → reconcile via `ReconcileSideEffect`; never blindly resent.
+3. Open side effects for the task are processed **before** any new step. If the task was in `EXECUTING_EFFECTS` it resumes there (never `READY`): `INTENT_RECORDED` → dispatched only after the gateway re-checks task state and digest-bound gate records; `DISPATCHED`/`UNKNOWN` → reconcile via `ReconcileSideEffect`, never blindly resent; unresolved → `RECONCILING` (human); definitively `FAILED` → task `FAILED`. Tasks not yet in `EXECUTING_EFFECTS` have no dispatchable intents.
 4. If the latest checkpoint fails integrity: walk back to the previous valid checkpoint **only** if no side effect was committed after it; otherwise stop with `INTEGRITY_FAILURE` + `RECONCILIATION_REQUIRED` and alert `CISO`/`CDO`.
 5. The resumed attempt emits `ExecutionResumed{from_checkpoint, reconciled_effects[]}` so the Command Center shows the recovery.
 
@@ -135,7 +138,7 @@ Relay processes read `exec.outbox` by `seq` per consumer, deliver (SSE, notifica
 ## 6. Retention, Deletion and Backups
 
 - Retention per table class follows `SSC-SEC-006` and project contracts; `exec.events`/`audit` retained for the audit period; telemetry rolled up then purged.
-- Erasure via `DeletionRevocationPort` deletes rows, embeddings, objects, caches and `Mem0` entries, **destroys the subject's key in `privacy.subject_keys`** (making encrypted fields in insert-only `exec.events`/`audit` unrecoverable), then writes a salted one-way hash to `audit.deletion_tombstones`. A `legal_hold` pauses erasure with `LEGAL_HOLD_ACTIVE`.
+- Erasure via `DeletionRevocationPort` deletes rows, embeddings, objects, caches and `Mem0` entries, **destroys the subject's key in `privacy.subject_keys`** (making encrypted fields in insert-only `exec.events`/`audit` unrecoverable), then writes a salted one-way hash to `audit.deletion_tombstones`. A `legal_hold` pauses erasure with `LEGAL_HOLD_ACTIVE`. **Backups:** destroyed keys may persist in backups and PITR for the backup retention window; every restore replays `audit.deletion_tombstones` and re-destroys the listed subject keys before the restored database is opened for use. This residual window is stated in the privacy notice and the DSAR response (`SSC-SEC-006`).
 - Backups: continuous WAL/PITR + daily snapshots (Tier A per `SSC-SEC-009` §1.2), encrypted with KMS keys separate from runtime credentials. After any restore, the tombstone log is replayed and external side effects reconciled **before** traffic resumes (`SSC-SEC-009` §1.4).
 
 ## 7. Limitations

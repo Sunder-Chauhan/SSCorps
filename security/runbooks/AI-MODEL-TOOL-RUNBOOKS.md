@@ -108,5 +108,5 @@ Closing a `SEV-3` case: `CISO` (Tier 3). Resuming a paused employee: `human_admi
 
 ### Recovery
 1. Before resuming, list every side effect in `exec.side_effect` recorded after the chosen checkpoint. Any `DISPATCHED`, `COMMITTED` or `UNKNOWN` effect is reconciled with the destination first (`SSC-ARC-001` §12.3) and, if harmful, handled as an incident (`RB-12`); it is never re-sent.
-2. Resume from the last checkpoint taken **before** the injected input was loaded, with the source removed. If effects were committed after that checkpoint, resumption needs the owning executive's approval (plus `CISO` if any effect left the tenant).
+2. Resume from the last checkpoint taken **before** the injected input was loaded, with the source removed. If effects were committed after that checkpoint, resumption needs a **human** decision recorded by the accountable human of the owning department or the Human CEO (plus `CISO` office review if any effect left the tenant), consistent with human-only reconciliation in `SSC-ARC-001` §12.3.
 3. Verify the regression test now passes.

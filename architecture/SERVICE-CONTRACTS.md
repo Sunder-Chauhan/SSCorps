@@ -54,6 +54,8 @@ These are **conceptual** contracts: field names, meaning, invariants and errors.
 | `HoldPlaced` / `HoldReleased` | `hold_type: security\|legal\|quality`, `subject`, `reason_ref` | Assurance office → all |
 | `CancelRequested`, `PauseRequested`, `ResumeRequested` | `subject`, `reason` | Human / owner → runtime |
 | `EmergencyStopActivated` | `scope: global\|employee\|integration\|project`, `activated_by`, `reason` | Control Plane → all |
+| `ConsentRecorded` | `subject_ref`, `notice_version`, `purposes[]`, `channel`, `action: granted\|withdrawn`, `evidence_digest` | Control Plane → outreach / processing checks, audit |
+| `ExecutionResumed` | `from_checkpoint`, `reconciled_effects[]`, `resumed_state` | Runtime → Command Center |
 
 ---
 
@@ -166,5 +168,7 @@ Each row realises a `SSC-KNW-001` §18 contract; inputs/outputs/permissions ther
 | `DIFF_VIOLATION` | Humanizer changed an invariant token | No (fall back to original text) |
 | `CONFLICT_HOLD` | Unresolved same-tier knowledge conflict | No (owner decision) |
 | `LEGAL_HOLD_ACTIVE` | Erasure or processing paused by `legal_hold` | No |
+| `NOT_FOUND` | Reconciliation lookup found no record at the destination (effect treated as not committed only after human confirmation) | No (human) |
+| `GATE_RECHECK_FAILED` | Gateway re-check at dispatch found state or digest records not matching | No (alert `CISO`) |
 
 This table is the **single complete catalogue**; any code used in `SSC-ARC-001`, `SSC-ARC-004`, `SSC-KNW-001` §18 or the runbooks must appear here. Task/execution **states** (e.g. `FAILED`, `ON_HOLD`) are not error codes.
