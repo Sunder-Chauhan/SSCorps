@@ -1,4 +1,8 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
+
+// Local runs read development connection strings from .env; CI sets them in the workflow.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 export default defineConfig({
   test: {
