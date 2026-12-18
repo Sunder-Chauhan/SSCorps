@@ -52,6 +52,9 @@ The **SSCorps Security Assurance Framework** translates SSCorps's constitutional
 - [STACK-AND-INFRA-CHECKLIST.md](checklists/STACK-AND-INFRA-CHECKLIST.md) (`SSC-SEC-CHK-003`) — Conditional stack controls (Next.js, React, Node.js, Python, PostgreSQL, Supabase, MongoDB, Firebase, Vercel, Cloudflare, Cloud Storage/IAM, Docker, Kubernetes, CI/CD, Mobile/Expo).
 - [HUMAN-RELEASE-AND-AUDIT-PROTOCOL.md](checklists/HUMAN-RELEASE-AND-AUDIT-PROTOCOL.md) (`SSC-SEC-CHK-004`) — 4-step gated audit execution (`Intake -> Code/Infra Pass -> Fix Approval -> Human Checklist & Final Report`) + mandatory live human checks.
 
+### Company OS Operational Runbooks (`security/runbooks/`)
+- [Runbook Index (`SSC-SEC-RB-000`)](runbooks/README.md) — 16 Phase 4 runbooks (`RB-01`–`RB-16`) applying these standards to the Company OS architecture (`SSC-ARC-001`): threat analysis & zero-trust verification, identity, tenant/`RLS` verification, secrets, model-provider residency, Tool/MCP security, prompt injection, CI gates, release/rollback, exceptions & risk acceptance, incident response, DR, licensing & privacy, DPDP & international jurisdictions, outreach compliance.
+
 ### Reusable Templates (`security/templates/`) & Risk Register (`security/risk-register/`)
 - Templates (`SSC-SEC-TPL-001` through `009`): Threat Model, Security Assessment, Vulnerability Report, Risk Acceptance, Security Exception, Incident Report, Release Security Review, Independent Verification Report, Remediation Tracking.
 - Risk Register: [risk-register/README.md](risk-register/README.md) (`SSC-SEC-RISK-001`) and [risk-register/RISK-REGISTER-SCHEMA.md](risk-register/RISK-REGISTER-SCHEMA.md) (`SSC-SEC-RISK-002`).

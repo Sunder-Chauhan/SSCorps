@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-KNW-000  
 **Version:** 1.1  
-**Status:** Draft Architecture Specification *(Pending Independent Review & `M3` Approval)*  
+**Status:** Draft Architecture Specification *(Merged via PR #3 `84220f7`; `M3` approval pending jointly with `SSC-ARC-001`)*  
 **Owners:** `CDO` (Institutional Memory & Schema) · `CAIO` (Retrieval, Humanizer & Evals) · `CLO` (Legal Registry) · `CQO` (Verification Standards)  
 **Master Architecture:** [KNOWLEDGE-ARCHITECTURE.md](../KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001`)  
 **Governing Policies:** [CONSTITUTION.md](../company/CONSTITUTION.md) (`SSC-GOV-001` §§10, 12, 14, 16, 17), [AUTHORITY-MATRIX.md](../company/AUTHORITY-MATRIX.md) (`SSC-GOV-002`), [security/README.md](../security/README.md) (`SSC-SEC-000`–`010`)  

@@ -12,8 +12,8 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 
 ## Current Project Stage
 
-- **Active Phase:** Phase 2 — Knowledge & Intelligence Architecture *(Spec authored; pending independent review & `M3` approval alongside Phase 3)*
-- **Repository Status:** Phase 0 (`M1`), Phase 1 (`M2`, [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)), and Security Assurance Foundation ([PR #2](https://github.com/Sunder-Chauhan/SSCorps/pull/2), `929ea59`) merged to `main`; Phase 2 specifications authored in [KNOWLEDGE-ARCHITECTURE.md](KNOWLEDGE-ARCHITECTURE.md) and [knowledge/](knowledge/README.md).
+- **Active Phase:** Phases 3–4 — Technical Architecture and Operational Runbooks *(authored; pending independent review, `M3` approval and Human CEO decision)*
+- **Repository Status:** Phase 0 (`M1`), Phase 1 (`M2`, [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)), Security Assurance Foundation ([PR #2](https://github.com/Sunder-Chauhan/SSCorps/pull/2), `929ea59`) and Phase 2 ([PR #3](https://github.com/Sunder-Chauhan/SSCorps/pull/3), `84220f7`) merged to `main`. `M3` (Phase 2 + Phase 3) is not yet approved.
 - **No external runtime packages or dependencies are installed inside the `SSCorps` repository.** (Certain developer plugins/CLIs such as `sellbird`, `astryx`, `21st-dev`, `hairline`, `hallmark`, and `unslop` exist only in the host workstation's user-global IDE plugin directory, outside `SSCorps`.)
 
 ---
@@ -43,6 +43,19 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 ### Phase 2 — Knowledge & Intelligence Architecture (`knowledge/`)
 - [Knowledge & Intelligence Architecture (`SSC-KNW-001`)](KNOWLEDGE-ARCHITECTURE.md) — Five-layer institutional knowledge model, 26-field object schema, pre-retrieval RLS hybrid search, Humanizer fidelity pipeline, Anti-Hallucination cross-checker, SEO/GEO playbooks, jurisdiction-indexed legal registry, Mermaid diagrams, ADRs, and Phase 3 contracts.
 - [Knowledge Standards & Templates (`SSC-KNW-000`)](knowledge/README.md) — Operational schema (`SSC-KNW-002`), source provenance (`SSC-KNW-003`), lifecycle & promotion SOPs (`SSC-KNW-004`), SEO/GEO standard (`SSC-KNW-005`), legal registry (`SSC-KNW-006`), and templates (`SSC-KNW-TPL-001`–`004`).
+
+### Phase 3 — Technical Architecture (`architecture/`)
+- [Technical Architecture (`SSC-ARC-001`)](TECHNICAL-ARCHITECTURE.md) — Two modular monoliths (TypeScript control plane, Python agent runtime) over PostgreSQL + `pgvector`, trust zones, AI CEO orchestration, model gateway, Tool Gateway, durable checkpoint/event/idempotency engine, authorization, verification/approval services, deployment and recovery.
+- [ADR Register (`SSC-ARC-002`)](architecture/ADR-REGISTER.md) · [Service Contracts & Message Schemas (`SSC-ARC-003`)](architecture/SERVICE-CONTRACTS.md) · [Data, Persistence & Recovery (`SSC-ARC-004`)](architecture/DATA-ARCHITECTURE.md)
+
+### Phase 4 — Operational Runbooks (`security/runbooks/`)
+- [Company OS Runbook Index (`SSC-SEC-RB-000`)](security/runbooks/README.md) — 16 runbooks covering threat analysis, zero trust, identity, tenancy/`RLS`, secrets, model residency, Tool/MCP, prompt injection, CI gates, release/rollback, exceptions, incident response, DR, licensing/privacy, DPDP & international jurisdictions, outreach compliance.
+
+### Validation Reports (`validation/`)
+- [Phase 2 Closeout (`SSC-VAL-P2-001`)](validation/PHASE-2-CLOSEOUT-REPORT.md) · [Phases 2–4 Independent Verification (`SSC-VAL-P24-001`)](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md)  · [Remediation Record (`SSC-VAL-P24-002`)](validation/PHASE-2-4-REMEDIATION-RECORD.md)
+
+### Working Rules for AI Sessions
+- [CLAUDE.md](CLAUDE.md) — Permanent governance, Git restrictions, binding architecture decisions and token-efficient working style for Claude Code sessions.
 
 ---
 
