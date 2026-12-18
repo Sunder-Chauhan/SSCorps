@@ -17,6 +17,7 @@
 | `exec` | `CDO` + `CTO` | Executions, attempts, steps, checkpoints, events, idempotency keys, side effects, outbox | Yes |
 | `knowledge` | `CDO` | Knowledge objects/versions, chunks + embeddings, ingestion jobs, runtime memory, promotion candidates, private provenance sub-table | L4 rows yes; L1–L3/L5 `tenant_id NULL` with layer policies |
 | `assurance` | `CQO` + `CISO` + `CLO` | Reviews, verification records, holds, approval requests/decisions, risk acceptance & exception **metadata** (content kept privately) | Yes |
+| `privacy` | `CLO` + `CDO` | Consent artifacts (immutable grants/withdrawals), notice versions, data-subject registry with per-subject encryption keys, DSAR cases | Yes |
 | `finops` | `CFO` | Budgets, reservations, usage records, price versions | Yes |
 | `telemetry` | `CAIO` | Spans (redacted), metrics rollups, model/tool call records, eval datasets and runs | Yes |
 | `audit` | `CISO` | Immutable audit events, deletion tombstone log, policy decision log | Yes |
@@ -35,7 +36,8 @@ erDiagram
     DIRECTIVE ||--o{ PLAN : planned_by
     PLAN ||--o{ TASK : contains
     TASK ||--o{ TASK_DEPENDENCY : depends_on
-    TASK ||--o{ ATTEMPT : executed_as
+    TASK ||--|| EXECUTION : tracked_by
+    EXECUTION ||--o{ ATTEMPT : executed_as
     ATTEMPT ||--o{ STEP : runs
     STEP ||--o| CHECKPOINT : commits
     STEP ||--o{ MODEL_CALL : makes
@@ -44,8 +46,12 @@ erDiagram
     TASK ||--o{ ARTIFACT : produces
     ARTIFACT ||--o{ REVIEW : reviewed_by
     ARTIFACT ||--o{ VERIFICATION_RECORD : verified_by
-    APPROVAL_REQUEST }o--|| ARTIFACT : binds_digest_of
-    HOLD }o--|| TASK : blocks
+    APPROVAL_REQUEST }o--o| ARTIFACT : binds_digest_of
+    APPROVAL_REQUEST }o--o| PLAN : binds_digest_of
+    CONSENT_ARTIFACT }o--|| DATA_SUBJECT : records
+    HOLD }o--o| TASK : blocks
+    HOLD }o--o| ARTIFACT : blocks
+    HOLD }o--o| EMPLOYEE : blocks
     BUDGET ||--o{ RESERVATION : backs
     MODEL_CALL ||--|| USAGE_RECORD : costs
     KNOWLEDGE_OBJECT ||--o{ KNOWLEDGE_VERSION : versions
@@ -67,6 +73,8 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | `attempt` | `task_id`, `employee_id`, `spec_version`, `lease_owner`, `lease_expires_at`, `status`, `error_code?` |
 | `checkpoint` | `attempt_id`, `step_seq`, `state_json`, `state_schema_version`, `sha256`, `pinned_knowledge[]` |
 | `event` | `stream_id`, `seq`, `event_type`, `payload_json`, `prev_hash`, `hash`, `tenant_id`, `created_at` — insert-only |
+| `execution` | `task_id`, `status`, `current_attempt_id`, `last_checkpoint_id` — groups the attempt chain of one task |
+| `consent_artifact` | `subject_ref`, `notice_version`, `purposes[]`, `channel`, `action (granted\|withdrawn)`, `recorded_at`, `evidence_digest` — insert-only |
 | `side_effect` | `attempt_id`, `step_seq`, `effect_type`, `target`, `idempotency_key`, `approval_ref?`, `status`, `external_ref?` |
 | `artifact` | `task_id`, `version`, `digest`, `storage_ref`, `submitted_by`, `evidence_refs[]`, `untested_scope[]` |
 | `verification_record` | `artifact_digest`, `verifier_id`, `office`, `per_claim_json`, `overall`, `session_id` |
@@ -100,6 +108,7 @@ No application role has `BYPASSRLS` or table ownership.
 
 - A step is **committed** only when its checkpoint, its events and its outbox rows are written in one transaction.
 - `exec.events` is insert-only for every app role (no `UPDATE`/`DELETE` grants); each row stores `prev_hash` and `hash = sha256(prev_hash || canonical_json(payload))` per stream.
+- **Personal data in immutable logs:** events and audit payloads carry personal data only as (a) opaque references (`subject_ref` UUID) or (b) fields encrypted with a **per-subject key** held in `privacy.subject_keys`. The hash chain covers the ciphertext. Erasure destroys the subject key (crypto-shredding), so the chain stays verifiable while the personal data becomes unrecoverable.
 - `(scope, idempotency_key)` is unique; the stored `result_digest` (and result reference) is returned on replay.
 - Checkpoint state is canonical JSON validated against `state_schema_version`; no language-native serialization.
 
@@ -126,7 +135,7 @@ Relay processes read `exec.outbox` by `seq` per consumer, deliver (SSE, notifica
 ## 6. Retention, Deletion and Backups
 
 - Retention per table class follows `SSC-SEC-006` and project contracts; `exec.events`/`audit` retained for the audit period; telemetry rolled up then purged.
-- Erasure via `DeletionRevocationPort` deletes rows, embeddings, objects, caches and `Mem0` entries, then writes a salted one-way hash to `audit.deletion_tombstones`.
+- Erasure via `DeletionRevocationPort` deletes rows, embeddings, objects, caches and `Mem0` entries, **destroys the subject's key in `privacy.subject_keys`** (making encrypted fields in insert-only `exec.events`/`audit` unrecoverable), then writes a salted one-way hash to `audit.deletion_tombstones`. A `legal_hold` pauses erasure with `LEGAL_HOLD_ACTIVE`.
 - Backups: continuous WAL/PITR + daily snapshots (Tier A per `SSC-SEC-009` §1.2), encrypted with KMS keys separate from runtime credentials. After any restore, the tombstone log is replayed and external side effects reconciled **before** traffic resumes (`SSC-SEC-009` §1.4).
 
 ## 7. Limitations

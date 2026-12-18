@@ -30,6 +30,12 @@ Humans — `A`: `CISO`, `R`: `human_admin`. AI employees — `A`: `CHRO` + `AI C
 1. Submit spec (`SSC-HR-001` §2) with `allowed_tools`, `allowed_model_classes`, `ai_tier`, `memory_scope`, `reporting_manager`.
 2. `CISO` reviews least privilege: every tool justified by responsibilities; no wildcard roles; tier ≤ need.
 3. Approval per `SSC-GOV-002` (Tier 3; Human CEO for Tier 3–4 or privileged roles). Spec version becomes immutable once approved.
+
+**Workload identity (process roles `worker` / `gateway` / `verifier`, incl. hybrid sites — `TM-16`)**
+1. Each process role at each site gets its own mTLS client certificate or cloud workload identity, issued by the `DevOps` office with `CISO` approval; never shared between roles or sites. Hybrid-site enrolment is a Tier 4 action (new trust boundary).
+2. Certificates are short-lived (target ≤ 30 days) and rotated automatically; vault policy grants secrets to `gateway` identities only.
+3. On compromise or site decommission: revoke the certificate at the control plane, revoke all capability tokens minted to that identity, expire its leases (tasks return to `READY`) and verify the next claim from it is rejected.
+4. Evidence: issuance/revocation records, a failed-claim test after revocation, and the vault policy diff.
 4. Run a smoke task in a sandbox project and confirm the capability token lists exactly the approved tools/models.
 
 **AI employee suspension**

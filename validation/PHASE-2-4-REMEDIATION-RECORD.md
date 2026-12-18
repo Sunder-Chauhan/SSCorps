@@ -1,0 +1,46 @@
+# SSCorps — Phases 2–4 Remediation Record
+
+**Document ID:** SSC-VAL-P24-002  
+**Version:** 1.0  
+**Date:** 2026-12-18  
+**Responds to:** [Phases 2–4 Independent Verification Report](PHASE-2-4-INDEPENDENT-VERIFICATION.md) (`SSC-VAL-P24-001`, HEAD `fe576f7`)  
+**Stance:** **Maker remediation record.** These are the maker's changes and self-checks, not independent verification. Each finding stays open until an independent re-verification (fresh context) confirms it closed; `M3` and Phase 4 approval remain Human CEO decisions.
+
+---
+
+## 1. Finding Disposition
+
+| Finding | Sev. | Change made | Where |
+|---|---|---|---|
+| `VER-P34-001` | High | Split the **capability ceiling** (`min`, narrows only) from the **required approval tier** (`max` of action/tool/PDP tier, never lowered). | `SSC-ARC-001` §17.1 |
+| `VER-P34-002` | High | Added the `EXECUTING_EFFECTS` state. Effects are only *proposed* in `RUNNING`, carried in the artifact digest, and dispatched only after review + independent verification + assurance clearance (+ human approval for Tier 4) on the **same digest**. `RecordSideEffectIntent` refuses otherwise. `ArtifactSubmitted` carries `proposed_effects[]`. | `SSC-ARC-001` §9.2, §11.2, §12.3; `SSC-ARC-003` §2, §4.4 |
+| `VER-P34-003` | High | `agent-runtime` is now deployed as three process roles (`worker`, `gateway`, `verifier`), each with its own workload identity, vault policy and network policy. Zones split into Z2a/Z2b. Only `gateway` reads the vault and has egress. Updated boundary diagram, hybrid topology, ADRs and the `RB-02` step 3 test. | `SSC-ARC-001` §2, §4–5, §13, §19; `SSC-ARC-002` `ADR-ARC-001`, `ADR-ARC-007`; `RB-01`/`RB-02` |
+| `VER-P34-004` | Medium | Tier 3–4/privileged employee registration and expansion is `human_ceo` only; suspension is a safety action; reactivation uses the same approver as registration. | `SSC-ARC-003` §3 |
+| `VER-P34-005` | Medium | Gate kinds by tier (`ExecutiveSignoff`, `AssuranceClearance`, `HumanApproval`, `CounselAttestation`) plus an approval policy table mapping `SSC-GOV-002` §2 rows. Removed the generic `approve.tier4`. Added the `RecordCounselAttestation` command. | `SSC-ARC-001` §13, §17.3; `SSC-ARC-003` §3 |
+| `VER-P34-006` | Medium | Added hold-from-any-state, cancellation, emergency-stop, effect-reconciliation and post-release re-verification rules. | `SSC-ARC-001` §11.2 |
+| `VER-P34-007` | Medium | §6 is now the single complete error catalogue (11 codes added). `FAILED_INTEGRITY` renamed to `INTEGRITY_FAILURE`. `SCHEMA_VIOLATION` retries at step level only. | `SSC-ARC-003` §6; `SSC-ARC-001` §10.3, §19 |
+| `VER-P34-008` | Medium | Personal data in insert-only events/audit is kept as opaque references or per-subject-key ciphertext. Erasure destroys the key (crypto-shredding). Added a `privacy` schema. | `SSC-ARC-004` §1, §4, §6 |
+| `VER-P34-009` | Medium | Defined `TelemetryAdapter` and consent artifacts (`privacy.consent_artifacts`). | `SSC-ARC-001` §14, §18; `SSC-ARC-004` §1–2 |
+| `VER-P34-010` | Medium | Hold release is human-only (accountable human of the office or Human CEO); AI may place holds only. Consistent with `CLAUDE.md`. | `SSC-ARC-001` §17.1; `SSC-ARC-003` §3 |
+| `VER-P34-011` | Low | "exactly-once" changed to at-least-once + consumer dedupe; softened the `RLS` "guarantees" and "removes IDOR/BOLA" wording. | `SSC-ARC-001` §12.2; `SSC-ARC-002` `ADR-ARC-006` |
+| `VER-P34-012` | Low | Context/boundary diagrams now show Z6, IdP, vault, MCP inside Z4 and gateway-only vault access. The ER diagram adds `EXECUTION`, `CONSENT_ARTIFACT`, and holds/approvals on plans and employees. | `SSC-ARC-001` §4; `SSC-ARC-004` §2 |
+| `VER-P34-013` | Low | Added a workload-identity lifecycle (per role, per site, revocation, evidence). | `RB-03` |
+| `VER-P34-014` | Low | Past working-tree state relabelled `CANNOT_VERIFY`; fixed the README reference. | `SSC-VAL-P2-001` |
+| `VER-P34-015` | Low | Restored "Draft" in the status line pending `M3`. | `SSC-KNW-001`; `knowledge/README.md` |
+| `VER-P34-016` | Low | `RB-08` recovery now reconciles side effects committed after the checkpoint first, and needs approval to resume past them. | `RB-08` |
+| `VER-P34-017` | Low | Added a `.gitignore` negation for the public `HUMAN-RELEASE-AND-AUDIT-PROTOCOL.md`. | `.gitignore` |
+| `VER-P34-018` | Low | Warm MCP processes are single-use per session. | `SSC-ARC-002` `ADR-ARC-008` |
+
+## 2. Maker Self-Checks (not independent)
+
+- Docs checker (relative links, Document IDs, `SSC-*` references, Mermaid block count): 0 broken links, 62 unique IDs, 0 duplicates, 16 Mermaid blocks; the only unresolved reference is the pre-existing example `SSC-SOP-ENG-001` in `knowledge/KNOWLEDGE-OBJECT-SCHEMA.md`.
+- Searched for the old wording (`FAILED_INTEGRITY`, `approve.tier4`, `exactly-once`, bare `Z2`): none remain outside `SSC-VAL-P24-001`.
+- Policy table rows were compared against `SSC-GOV-002` §2 rows 36–49.
+- `git check-ignore` confirms the protocol file is no longer matched.
+- Mermaid rendering: `CANNOT_VERIFY` (no renderer installed, by design: no package installs before Phase 5).
+
+## 3. Still Open (not fixable by remediation)
+
+- 17 `VER-P2-*` findings whose text is only in the private record — `CANNOT_VERIFY` here.
+- `OQ-ARC-01`–`06` (IdP, OPA/Cedar audit, private vault, model providers, secret vault, `pgvector` tuning).
+- Human CEO `M3` decision (Phase 2 + Phase 3) and Phase 4 approval.

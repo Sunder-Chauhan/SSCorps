@@ -36,11 +36,11 @@ Every ADR below records context, options, decision, rationale, trade-offs, and s
 ### `ADR-ARC-001` — Two Modular Monoliths, No Microservices by Default
 - **Context:** The system needs clear internal boundaries (18 departments, assurance offices, gateways) but is built by a small team, with one database as the source of truth.
 - **Options:** (1) one service per department / capability; (2) single monolith in one language; (3) two modular monoliths split by language/runtime concern.
-- **Decision:** Option 3 — `control-plane` (TS) and `agent-runtime` (Python), each with enforced module boundaries (no cross-module DB writes outside a module's schema; module APIs only).
+- **Decision:** Option 3 — `control-plane` (TS) and `agent-runtime` (Python), each with enforced module boundaries (no cross-module DB writes outside a module's schema; module APIs only). `agent-runtime` is one codebase deployed as **three separate process roles** — `worker`, `gateway`, `verifier` — each with its own workload identity, vault policy and network policy (`SSC-ARC-001` §4.2–4.3).
 - **Rationale:** Avoids distributed transactions and network trust boundaries with no measured need; keeps a path to extraction.
 - **Trade-offs:** A bad module can affect its whole deployable; mitigated by module-level tests, per-module DB grants and dependency rules (`madge`/import linting).
 - **Extraction triggers:** a module needs independent scaling, a stronger isolation boundary, or a different release cadence — each needs a new ADR.
-- **Security:** Fewer network hops and secrets; the verifier pool and sandbox remain separate processes regardless.
+- **Security:** Fewer services and secrets. A modular monolith is a code-organization choice, not a trust boundary: LLM-directed `worker` processes never share a process, identity or vault policy with the `gateway` (secrets, egress) or the `verifier` pool; the sandbox is separate again.
 - **Licensing:** None.
 
 ### `ADR-ARC-002` — TypeScript Control Plane, Python Agent Runtime
@@ -83,15 +83,15 @@ Every ADR below records context, options, decision, rationale, trade-offs, and s
 - **Context:** `SSC-SEC-004` requires DB-level isolation; `ADR-KNW-004` requires pre-retrieval enforcement.
 - **Options:** (1) application checks only; (2) `RLS` only; (3) PDP in services + `ENABLE`/`FORCE RLS` with transaction-local context and no `BYPASSRLS` app roles.
 - **Decision:** Option 3.
-- **Rationale:** PDP expresses rich ABAC/approval logic; `RLS` guarantees isolation even if a service bug occurs.
+- **Rationale:** PDP expresses rich ABAC/approval logic; `RLS` keeps tenant isolation enforced in the database even if a service-layer bug occurs (defence in depth; still to be proven by `RB-04` tests).
 - **Trade-offs:** Policies exist in two places; mitigated by generated `RLS` policy definitions from the same tenancy model and two-account negative tests in CI.
-- **Security:** Removes IDOR/BOLA cross-tenant class at the data layer.
+- **Security:** Greatly reduces the cross-tenant IDOR/BOLA class at the data layer; same-tenant object authorization still depends on the PDP.
 - **Licensing:** None.
 
 ### `ADR-ARC-007` — Task-Scoped Capability Tokens; Agents Hold No Secrets
 - **Context:** Agents run LLM-directed logic and are exposed to prompt injection (`SSC-SEC-005`).
 - **Options:** (1) shared service credentials in workers; (2) per-employee long-lived keys; (3) short-lived (≤ 15 min), attempt-bound, audience-restricted capability tokens minted by the control plane, with secrets resolved inside gateways.
-- **Decision:** Option 3, with central revocation checked on every gateway call.
+- **Decision:** Option 3, with central revocation checked on every gateway call. Secrets are resolved only inside the separately deployed `gateway` process role, whose workload identity is the only one granted vault read; the `worker` identity has no vault access and no direct egress.
 - **Rationale:** Limits blast radius of a hijacked agent to one task attempt's declared tools, data scope and budget.
 - **Trade-offs:** Token minting/renewal adds latency and a control-plane dependency; workers pause if the control plane is unreachable.
 - **Security:** Kill switch and suspension become immediate through revocation.
@@ -102,7 +102,7 @@ Every ADR below records context, options, decision, rationale, trade-offs, and s
 - **Options:** (1) agents connect to MCP servers directly; (2) shared long-running MCP servers; (3) gateway-mediated calls, per-session server processes, loopback/stdio only, schema validation both ways, default-deny egress.
 - **Decision:** Option 3.
 - **Rationale:** Every tool call becomes a policy decision with audit, budget and side-effect handling.
-- **Trade-offs:** Process start-up cost per session; mitigated by warm pools per tenant (never shared across tenants).
+- **Trade-offs:** Process start-up cost per session; mitigated by pre-started warm processes that are **single-use**: each is bound to exactly one session on first use and destroyed when it ends (never reused across sessions or tenants).
 - **Security:** Prevents cross-session leakage and uncontrolled network reach.
 - **Licensing:** MCP SDKs under their recorded licenses (`SSC-RES-002`).
 

@@ -52,7 +52,7 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 - [Company OS Runbook Index (`SSC-SEC-RB-000`)](security/runbooks/README.md) — 16 runbooks covering threat analysis, zero trust, identity, tenancy/`RLS`, secrets, model residency, Tool/MCP, prompt injection, CI gates, release/rollback, exceptions, incident response, DR, licensing/privacy, DPDP & international jurisdictions, outreach compliance.
 
 ### Validation Reports (`validation/`)
-- [Phase 2 Closeout (`SSC-VAL-P2-001`)](validation/PHASE-2-CLOSEOUT-REPORT.md) · [Phases 2–4 Independent Verification (`SSC-VAL-P24-001`)](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md)
+- [Phase 2 Closeout (`SSC-VAL-P2-001`)](validation/PHASE-2-CLOSEOUT-REPORT.md) · [Phases 2–4 Independent Verification (`SSC-VAL-P24-001`)](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md)  · [Remediation Record (`SSC-VAL-P24-002`)](validation/PHASE-2-4-REMEDIATION-RECORD.md)
 
 ### Working Rules for AI Sessions
 - [CLAUDE.md](CLAUDE.md) — Permanent governance, Git restrictions, binding architecture decisions and token-efficient working style for Claude Code sessions.

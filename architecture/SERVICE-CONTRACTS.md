@@ -46,7 +46,7 @@ These are **conceptual** contracts: field names, meaning, invariants and errors.
 | `TaskAccepted` | `attempt_id`, `lease_expires_at` | Employee → scheduler |
 | `ProgressReported` | `step_seq`, `summary` *(agent-reported)*, `percent?` | Employee → AI CEO / Command Center |
 | `ClarificationRequested` | `question`, `blocking: bool`, `options[]` | Employee → owner / human queue |
-| `ArtifactSubmitted` | `artifact_id`, `artifact_digest`, `evidence_refs[]`, `claim_map_ref?`, `open_risks[]`, `untested_scope[]` | Maker → scheduler |
+| `ArtifactSubmitted` | `artifact_id`, `artifact_digest`, `evidence_refs[]`, `claim_map_ref?`, `proposed_effects[]` (type, target, full content — covered by the digest), `open_risks[]`, `untested_scope[]` | Maker → scheduler |
 | `ReviewRequested` / `ReviewVerdict` | `artifact_digest`; verdict `{decision: pass\|changes_requested, findings[]}` | Scheduler ↔ senior reviewer |
 | `VerificationRequested` / `VerificationVerdict` | `artifact_digest`, `required_office`; verdict `{per_claim[{claim, classification, method, evidence_ref}], overall: pass\|fail, verification_record_id}` | Scheduler ↔ verifier pool |
 | `EscalationRaised` | `reason_code`, `severity`, `context_refs[]`, `target_role` | Any → owner / human queue |
@@ -65,10 +65,14 @@ Commands are POST operations evaluated by the PDP; all return `{command_id, stat
 |---|---|---|
 | `CreateProject{tenant_id, name, residency_policy, data_classification_ceiling, budget}` | `human_ceo` / `human_admin` | Creates `project` + default budgets. |
 | `SubmitDirective{project_id, objective, constraints, budget_ceiling, deadline?}` | `human_ceo` / `human_admin` / `human_developer` (project member) | Starts AI CEO planning. |
-| `DecideApproval{approval_request_id, subject_digest, decision, comment}` | Role in `required_roles`; step-up auth for Tier 4 | Digest must match current subject. |
-| `PlaceHold` / `ReleaseHold` | Assurance office (via its human or authorized agent for place); release by placing office or `human_ceo` | |
-| `RegisterEmployee{spec}` / `ChangeEmployeeSpec` / `SuspendEmployee` / `ReactivateEmployee` / `RetireEmployee` | `human_admin` / `human_ceo` (Tier 3–4 per `SSC-GOV-002`) | Spec validated against `SSC-HR-001` §2. |
-| `AssignModelClass` / `AssignTool{employee_id, tool_id}` | `human_admin` + `CISO` approval record for new tools | |
+| `DecideApproval{approval_request_id, subject_digest, decision, comment}` | Role in `required_roles` per the approval policy table (`SSC-ARC-001` §17.3); step-up auth for Tier 4 | Digest must match current subject; decider ≠ maker/requester. |
+| `RecordCounselAttestation{approval_request_id, counsel_reference, scope}` | `human_ceo` / `human_admin` | Records qualified counsel's written sign-off; does not approve by itself. |
+| `PlaceHold` | `CISO`/`CLO`/`CQO` office — its accountable human or an authorized AI assurance employee | |
+| `ReleaseHold` | Accountable **human** of the placing office, or `human_ceo` — never an AI employee | |
+| `RegisterEmployee{spec}` / `ChangeEmployeeSpec` | Tier 0–2, non-privileged specs: `human_admin` after `CHRO` + `CISO` review. **Tier 3–4 or privileged specs, and any permission expansion into them: `human_ceo` only** (`SSC-GOV-002`) | Spec validated against `SSC-HR-001` §2; old version stays active until the new one is approved. |
+| `SuspendEmployee` / `RetireEmployee` | `human_admin`, `human_ceo` or `CISO` office | Suspension is a safety action and never needs prior approval. |
+| `ReactivateEmployee` | Same approver as registration for that spec's tier | |
+| `AssignModelClass` / `AssignTool{employee_id, tool_id}` | Within the approved spec: `human_admin`. Outside the spec: treated as `ChangeEmployeeSpec` | New tools need a `CISO` (+`CLO`) tool approval record (`RB-07`). |
 | `SetBudget{scope, limit, soft_threshold}` | `human_ceo` (Tier 4 for increases) | |
 | `PauseTask` / `ResumeTask` / `CancelTask` / `ReassignTask` | `human_admin` / owning executive approval queue | Cancel/reassign need typed confirmation. |
 | `ActivateEmergencyStop{scope, reason}` / `DeactivateEmergencyStop` | `human_ceo`, `human_admin`, `CISO` office | Deactivation of a global stop: `human_ceo` only. |
@@ -102,7 +106,7 @@ Queries (GET) return projections with an `observed` vs `agent_reported` split an
 - `ClaimTask{worker_id, eligible_roles[], departments[]} → {task, attempt_id, lease_expires_at} | NONE`.
 - `Heartbeat{attempt_id} → lease_expires_at | LEASE_LOST`.
 - `CommitStep{attempt_id, step_seq, state_json, state_schema_version, output_refs[], pinned_knowledge[]} → checkpoint_id` (atomic with events + outbox).
-- `RecordSideEffectIntent{attempt_id, step_seq, effect_type, target, idempotency_key, required_approval_ref?} → side_effect_id` — fails with `APPROVAL_REQUIRED` if a needed digest-bound approval is missing.
+- `RecordSideEffectIntent{attempt_id, step_seq, effect_type, target, idempotency_key, artifact_digest} → side_effect_id` — refused unless the task is in `EXECUTING_EFFECTS` and passing review, independent verification, required assurance clearance and (Tier 4) human approval records all match `artifact_digest` (`APPROVAL_REQUIRED` / `DENIED`). The effect must appear verbatim in the approved artifact's proposed effects.
 - `LoadLatestCheckpoint{task_id} → {checkpoint, completed_steps[], open_side_effects[]}`.
 
 ### 4.5 Verification & Approval
@@ -145,9 +149,22 @@ Each row realises a `SSC-KNW-001` §18 contract; inputs/outputs/permissions ther
 | `BUDGET_EXHAUSTED` | Reservation failed | No (approval) |
 | `NO_COMPLIANT_MODEL` | No model meets privacy/residency/capability | No (escalate) |
 | `RATE_LIMITED`, `TIMEOUT`, `PROVIDER_UNAVAILABLE` | Transient provider/tool failure | Yes |
-| `SCHEMA_VIOLATION` | Input/output failed schema | Yes (step) |
+| `SCHEMA_VIOLATION` | Input/output failed schema | Yes — at step level only (re-prompt/repair); gateways do not retry it |
 | `LEASE_LOST` | Attempt lease expired | No (attempt ends) |
 | `IDEMPOTENT_REPLAY` | Key already used; original result returned | n/a |
 | `INSUFFICIENT_EVIDENCE` | Retrieval/verification abstained | No |
 | `INTEGRITY_FAILURE` | Checkpoint/event hash mismatch | No (alert) |
 | `RECONCILIATION_REQUIRED` | Side effect state unknown | No (human) |
+| `CONTEXT_TOO_LONG` | Request exceeds model context | No (step must reduce context) |
+| `CONTENT_FILTERED` | Provider safety filter blocked output | No (escalate if repeated) |
+| `INVALID_REQUEST` | Malformed request to provider/tool | No |
+| `AUTH_FAILED` | Gateway credential rejected by provider/tool | No (alert `CISO`/DevOps) |
+| `NO_ELIGIBLE_VERIFIER` | No verifier satisfies separation rules | No (escalate to `CQO`) |
+| `EXPIRED_POLICY` | Resolved knowledge past `effective_until_utc` / review date | No |
+| `WITHDRAWN_BLOCK` | Resolved knowledge is `WITHDRAWN` | No |
+| `CITATION_BROKEN` | Citation missing or no longer resolves | No (blocks release of artifact) |
+| `DIFF_VIOLATION` | Humanizer changed an invariant token | No (fall back to original text) |
+| `CONFLICT_HOLD` | Unresolved same-tier knowledge conflict | No (owner decision) |
+| `LEGAL_HOLD_ACTIVE` | Erasure or processing paused by `legal_hold` | No |
+
+This table is the **single complete catalogue**; any code used in `SSC-ARC-001`, `SSC-ARC-004`, `SSC-KNW-001` §18 or the runbooks must appear here. Task/execution **states** (e.g. `FAILED`, `ON_HOLD`) are not error codes.

@@ -107,4 +107,6 @@ Any confirmed exfiltration → `RB-12` with `CLO` for notification assessment.
 Closing a `SEV-3` case: `CISO` (Tier 3). Resuming a paused employee: `human_admin`.
 
 ### Recovery
-Resume task from last checkpoint taken **before** the injected input was loaded, with the source removed; verify the regression test now passes.
+1. Before resuming, list every side effect in `exec.side_effect` recorded after the chosen checkpoint. Any `DISPATCHED`, `COMMITTED` or `UNKNOWN` effect is reconciled with the destination first (`SSC-ARC-001` §12.3) and, if harmful, handled as an incident (`RB-12`); it is never re-sent.
+2. Resume from the last checkpoint taken **before** the injected input was loaded, with the source removed. If effects were committed after that checkpoint, resumption needs the owning executive's approval (plus `CISO` if any effect left the tenant).
+3. Verify the regression test now passes.

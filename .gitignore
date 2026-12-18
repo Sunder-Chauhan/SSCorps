@@ -46,6 +46,8 @@ audit-exports/
 *-AUDIT.*
 *-audit-*.*
 *-AUDIT-*.*
+# Public framework file whose name matches the pattern above (VER-P34-017)
+!security/checklists/HUMAN-RELEASE-AND-AUDIT-PROTOCOL.md
 audit_*.*
 AUDIT_*.*
 *-audit-report*.*

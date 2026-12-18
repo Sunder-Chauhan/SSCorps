@@ -24,7 +24,7 @@
 SSCorps runs as **two modular-monolith deployables over one PostgreSQL database**:
 
 1. **Control Plane** (TypeScript) — Human Command Center UI, its backend API, identity/session handling, the Policy Decision Point, approval and hold services, the organization registry and the scheduler that hands work to agents.
-2. **Agent Runtime** (Python) — AI employee workers: planning, model gateway, Tool Gateway (MCP), memory and retrieval adapters, Humanizer, and isolated verifier workers.
+2. **Agent Runtime** (Python) — one codebase/image run as **three separately deployed process roles**, each with its own workload identity, vault policy and network policy: `worker` (LLM-directed AI employees; no secrets, no direct egress), `gateway` (Model Gateway + Tool Gateway; the only holder of provider/tool credentials and the only egress path) and `verifier` (independent verifier pool).
 3. **PostgreSQL 16+ with `pgvector`** — the only source of truth: relational state, `RLS` tenant isolation, knowledge and embeddings, the native checkpoint / event-log / idempotency engine, the work queue and the transactional outbox.
 
 Supporting, optional components: an OpenTelemetry Collector, sandbox executors (local rootless containers or `kubernetes-sigs/agent-sandbox` in cloud), MCP server processes started per session, a secret vault, and object storage for large artifacts.
@@ -70,11 +70,11 @@ flowchart LR
     RT["Agent Runtime\n(Python workers)"] <--> DB
     CP -->|"capability token mint"| RT
     RT -->|"model calls only via gateway"| LLM["Model Providers\n(external, per registry)"]
-    RT -->|"tool calls only via gateway"| MCP["MCP Servers\n(per-session, isolated)"]
+    RT -->|"tool calls only via gateway"| MCP["MCP Servers\n(per-session, inside Z4 sandbox)"]
     RT -->|"untrusted code/files"| SBX["Sandbox Executors\n(no egress by default)"]
     CP --> IdP["OIDC Identity Provider"]
     CP --> Vault["Secret Vault"]
-    RT --> Vault
+    RT -->|"gateway process only"| Vault
     RT --> OBJ["Object Storage\n(encrypted artifacts)"]
     CP --> OTel["OTel Collector"]
     RT --> OTel
@@ -88,8 +88,9 @@ flowchart LR
 |---|---|---|---|
 | **Z0 — Public / Browser** | Command Center SPA, any user device | Untrusted | Only authenticated HTTPS to the Control Plane; no secrets, no direct DB/model/tool access; CSP + CSRF tokens (`SSC-SEC-003`). |
 | **Z1 — Control Plane** | TS API, PDP, approval/hold services, scheduler, registry | Trusted service | Authenticates humans via OIDC; mints capability tokens; only zone allowed to record human approvals. |
-| **Z2 — Agent Runtime** | Python workers, model gateway, tool gateway, memory/retrieval adapters | **Semi-trusted** (runs LLM-directed logic) | Acts only with a valid capability token; DB role without `BYPASSRLS`; outbound network limited to gateway egress allowlist. |
-| **Z3 — Verifier Pool** | Independent verifier workers | Trusted for verdicts only | Separate DB role and queue; cannot read maker working memory; cannot write maker artifacts. |
+| **Z2a — Worker processes** | `worker` role: LLM-directed AI employees, memory/retrieval/Humanizer adapters | **Semi-trusted** (runs LLM-directed logic) | Own workload identity; acts only with a capability token; DB role `sscorps_runtime` without `BYPASSRLS`; **no vault access; network egress only to the gateway service, control plane and PostgreSQL**. |
+| **Z2b — Gateway processes** | `gateway` role: Model Gateway, Tool Gateway, MCP client manager | Trusted service (deterministic code, no LLM-directed control flow) | Separate process/container and workload identity; sole holder of vault read for provider/tool credentials; sole egress to model providers and registered tool destinations; verifies capability token on every call. |
+| **Z3 — Verifier Pool** | `verifier` role: independent verifier workers | Trusted for verdicts only | Separate process, workload identity, queue and DB role `sscorps_verifier`; calls models/tools only through Z2b with verifier tokens; cannot read maker working memory or checkpoints; cannot write maker artifacts. |
 | **Z4 — Sandbox** | Code execution, file parsing, MCP servers with filesystem/shell | **Untrusted** | No network by default; ephemeral filesystem; resource caps; **fail closed — never host fallback** (`CVE-2026-2275` lesson). |
 | **Z5 — Data** | PostgreSQL, object storage, backups | Crown jewels | Private network only; TLS; encryption at rest; app roles subject to `FORCE RLS`; migration role used only by CI with approval. |
 | **Z6 — External** | Model providers, MCP-reached SaaS, IdP, email/outreach systems | Untrusted / contractual | Reached only via gateways with egress allowlists, residency checks and approvals for side effects. |
@@ -108,11 +109,12 @@ flowchart TB
         SCH["Scheduler"]
         TOK["Capability Token Issuer"]
     end
-    subgraph Z2["Z2 Agent Runtime - semi-trusted"]
-        WRK["Employee Workers"]
+    subgraph Z2a["Z2a Worker processes - semi-trusted, no secrets"]
+        WRK["Employee Workers\n+ memory / retrieval / humanizer adapters"]
+    end
+    subgraph Z2b["Z2b Gateway processes - trusted, sole egress"]
         MGW["Model Gateway"]
         TGW["Tool Gateway"]
-        ADP["Memory / Retrieval / Humanizer Adapters"]
     end
     subgraph Z3["Z3 Verifier Pool"]
         VER["Independent Verifier Workers"]
@@ -124,23 +126,37 @@ flowchart TB
     subgraph Z5["Z5 Data"]
         PG[("PostgreSQL + pgvector")]
         OBJ[("Object storage")]
+        VLT["Secret Vault"]
+    end
+    subgraph Z6["Z6 External"]
+        LLM["Model Providers"]
+        EXT["Tool destinations / SaaS"]
+        IDP["OIDC IdP"]
     end
     UI -->|"session cookie, CSRF"| API
     API --> PDP
     API --> APR
+    API --> IDP
     SCH --> TOK
     TOK -->|"task-scoped token"| WRK
-    WRK --> MGW
-    WRK --> TGW
-    WRK --> ADP
+    TOK -->|"verifier token"| VER
+    WRK -->|"token"| MGW
+    WRK -->|"token"| TGW
+    VER -->|"token"| MGW
+    VER -->|"token"| TGW
+    MGW -->|"vault read"| VLT
+    TGW -->|"vault read"| VLT
+    MGW -->|"egress allowlist"| LLM
     TGW --> SBX
     TGW --> MCPS
+    TGW -->|"egress allowlist"| EXT
     API --> PG
     WRK -->|"role sscorps_runtime, RLS"| PG
     VER -->|"role sscorps_verifier, RLS"| PG
-    ADP --> PG
     WRK --> OBJ
 ```
+
+The **only** network paths out of Z2a are to Z2b gateways, the control plane and PostgreSQL; this is what `RB-02` step 3 tests.
 
 ---
 
@@ -151,7 +167,7 @@ flowchart TB
 | Deployable | Language | Modules (internal boundaries, separately testable) |
 |---|---|---|
 | **`control-plane`** | TypeScript (Node.js LTS), React 19 UI | `identity` (OIDC, sessions), `authz` (PDP, policy store), `org-registry` (departments, executives, employees), `projects` (tenants, projects, membership), `directives` (human objectives), `tasks-api` (read models, commands), `approvals` (approval queue, holds, risk acceptances), `budgets`, `emergency` (kill switch), `audit-query`, `command-center` UI, `token-issuer` |
-| **`agent-runtime`** | Python | `worker` (claim/lease loop), `orchestration` (AI CEO planner, `OrchestrationAdapter`), `execution` (step runner, checkpoint engine client), `model-gateway` (`ModelAdapter`s, registry, router, budget), `tool-gateway` (`ToolAdapter`, MCP client manager, schema validation, egress), `knowledge` (`RetrievalAdapter`, ingestion), `memory` (`MemoryAdapter`, `Mem0` wrapper), `humanizer` (`HumanizerAdapter` + invariance diff), `verification` (verifier worker, claim decomposition), `telemetry` |
+| **`agent-runtime`** | Python — one image, three process roles deployed separately: **`worker`** (modules `worker`, `orchestration`, `execution`, `knowledge`, `memory`, `humanizer`), **`gateway`** (`model-gateway`, `tool-gateway`), **`verifier`** (`verification`) | `worker` (claim/lease loop), `orchestration` (AI CEO planner, `OrchestrationAdapter`), `execution` (step runner, checkpoint engine client), `model-gateway` (`ModelAdapter`s, registry, router, budget), `tool-gateway` (`ToolAdapter`, MCP client manager, schema validation, egress), `knowledge` (`RetrievalAdapter`, ingestion), `memory` (`MemoryAdapter`, `Mem0` wrapper), `humanizer` (`HumanizerAdapter` + invariance diff), `verification` (verifier worker, claim decomposition), `telemetry` |
 | **`postgres`** | SQL | Schemas `org`, `iam`, `work`, `exec` (checkpoint/event/idempotency), `knowledge`, `assurance`, `finops`, `telemetry`, `audit` (see `SSC-ARC-004`) |
 
 **Shared contracts:** a `contracts/` package holds JSON Schema (draft 2020-12) definitions for every message, artifact, policy decision and API payload. TypeScript (Zod) and Python (Pydantic) types are generated from it; neither side hand-writes wire types (`ADR-ARC-014`).
@@ -232,7 +248,7 @@ stateDiagram-v2
 2. **Obtain capability token** from the Control Plane: bound to `employee_id`, `employee_spec_version`, `task_id`, `attempt_id`, `tenant_id`, `project_id`, allowed tools, model classes, budget reservation, expiry ≤ 15 min, renewable while the lease is held.
 3. **Ground & recover** (`SSC-HR-001` §4): load the latest checkpoint for this task; skip completed steps.
 4. **Build context:** retrieval through `KnowledgeRetrievalPort` with the token's `AuthorizationContext`; pin every `knowledge_id@version` used into the step checkpoint.
-5. **Run steps:** each step = model call(s) via Model Gateway and/or tool call(s) via Tool Gateway, followed by a checkpoint write. External side effects go through the side-effect ledger (§12.3).
+5. **Run steps:** each step = model call(s) via Model Gateway and/or tool call(s) via Tool Gateway, followed by a checkpoint write. External side effects are only *proposed* here; they are dispatched later in `EXECUTING_EFFECTS` through the side-effect ledger (§12.3).
 6. **Self-checks** after the final edit (build/test/scan where applicable) recorded as tool-execution evidence.
 7. **Submit** an `Artifact` (content digest, evidence refs, claim map, open risks) → task moves to review.
 8. **Release** lease and token. On any failure the attempt is recorded with a normalized error; retry policy decides the next state.
@@ -280,7 +296,7 @@ flowchart TD
 ```
 
 - **Fallback never widens privacy or residency.** The fallback set is computed once from the request's constraints; a provider outside the tenant's residency or below the classification ceiling is never eligible, even during an outage (`SSC-KNW-001` §23.3 Q2 resolution, `ADR-ARC-005`).
-- **Error normalization:** `RATE_LIMITED`, `TIMEOUT`, `PROVIDER_UNAVAILABLE`, `CONTEXT_TOO_LONG`, `CONTENT_FILTERED`, `INVALID_REQUEST`, `AUTH_FAILED`, `SCHEMA_VIOLATION`, `BUDGET_EXHAUSTED`, `NO_COMPLIANT_MODEL`. Only the first three are retryable by default.
+- **Error normalization:** `RATE_LIMITED`, `TIMEOUT`, `PROVIDER_UNAVAILABLE`, `CONTEXT_TOO_LONG`, `CONTENT_FILTERED`, `INVALID_REQUEST`, `AUTH_FAILED`, `SCHEMA_VIOLATION`, `BUDGET_EXHAUSTED`, `NO_COMPLIANT_MODEL`. Only the first three are retried by the gateway; `SCHEMA_VIOLATION` is retried at the step level (§9.3), not by the gateway (catalogue: `SSC-ARC-003` §6).
 - **Timeouts and retries:** per-request timeout; exponential backoff with jitter; max attempts per request (default 3) and per step; circuit breaker per provider/model.
 - **Streaming:** streamed tokens are forwarded to the Command Center as *agent-reported* progress; the stored output is the final assembled response.
 - **Initial providers:** chosen in Phase 6 from those with documented zero-retention/no-training terms acceptable to `CLO`; the registry makes the choice data, not code. Until a provider passes the `CLO`/`CISO` profile check its status is `blocked` (`CANNOT_VERIFY` today).
@@ -309,36 +325,43 @@ Agents never talk directly. All coordination is **typed, persisted messages** on
 stateDiagram-v2
     [*] --> PLANNED
     PLANNED --> READY: Plan approved & dependencies met
-    PLANNED --> CANCELLED
     READY --> RUNNING: Claimed with lease
     RUNNING --> WAITING_DEPENDENCY: Needs upstream output
-    RUNNING --> WAITING_APPROVAL: Tier 4 action / budget limit
-    RUNNING --> PAUSED: Human or emergency pause
-    RUNNING --> SUBMITTED: Artifact submitted
+    RUNNING --> WAITING_APPROVAL: Budget limit / scope or tool request
+    RUNNING --> PAUSED: Human pause or emergency stop
+    READY --> PAUSED: Human pause or emergency stop
+    RUNNING --> SUBMITTED: Artifact (incl. proposed effects) submitted
     RUNNING --> READY: Lease lost / retryable failure
     RUNNING --> FAILED: Retries exhausted
     WAITING_DEPENDENCY --> READY
     WAITING_APPROVAL --> READY: Approved
-    WAITING_APPROVAL --> CANCELLED: Rejected
-    PAUSED --> READY: Resumed
+    PAUSED --> READY: Resumed (global stop lifted by Human CEO)
     SUBMITTED --> IN_REVIEW: Senior reviewer assigned
     IN_REVIEW --> READY: Changes requested
     IN_REVIEW --> IN_VERIFICATION: Review passed
     IN_VERIFICATION --> READY: Verification failed
-    IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold
-    IN_VERIFICATION --> AWAITING_HUMAN: Tier 4 required
-    IN_VERIFICATION --> COMPLETED: Verified, no Tier 4 needed
-    ON_HOLD --> IN_VERIFICATION: Hold released by placing office
-    ON_HOLD --> CANCELLED
-    AWAITING_HUMAN --> COMPLETED: Human approved (digest-bound)
+    IN_VERIFICATION --> AWAITING_HUMAN: Verified + assurance cleared, Tier 4 required
+    IN_VERIFICATION --> EXECUTING_EFFECTS: Verified + cleared, effects below Tier 4
+    IN_VERIFICATION --> COMPLETED: Verified + cleared, no effects
+    AWAITING_HUMAN --> EXECUTING_EFFECTS: Human approved (digest-bound), effects pending
+    AWAITING_HUMAN --> COMPLETED: Human approved, no effects
     AWAITING_HUMAN --> READY: Human requested changes
-    AWAITING_HUMAN --> CANCELLED: Human rejected
+    EXECUTING_EFFECTS --> COMPLETED: All effects COMMITTED / reconciled
+    EXECUTING_EFFECTS --> WAITING_APPROVAL: Effect state UNKNOWN - human reconciliation
+    WAITING_APPROVAL --> EXECUTING_EFFECTS: Effect reconciled by human
+    IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold (any non-terminal state)
+    ON_HOLD --> READY: Hold released by accountable human or Human CEO
     FAILED --> READY: Human/owner retry
+    FAILED --> CANCELLED
     COMPLETED --> [*]
     CANCELLED --> [*]
 ```
 
-Rules: `COMPLETED` is reachable only through verification; `ON_HOLD` can be released only by the office that placed it (or the Human CEO); `CANCELLED` is terminal and triggers side-effect compensation checks.
+Rules not drawn as arrows (to keep the diagram readable):
+- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). Release returns the task to `READY`; verification and approvals must then be re-run if the digest changed.
+- **Cancellation:** any non-terminal state → `CANCELLED` on `CancelTask` or rejection (human or owning executive per `SSC-GOV-002`). In `EXECUTING_EFFECTS`, already `COMMITTED` effects are not undone automatically; compensation needs its own approved task.
+- **Emergency stop:** `global_state = PAUSED/STOPPED` moves `READY`/`RUNNING` tasks to `PAUSED`; lifting a global stop is Human CEO only.
+- `COMPLETED` is reachable only through review + independent verification + assurance clearance; external effects only from `EXECUTING_EFFECTS` (§12.3).
 
 ### 11.3 Scheduling and Delegation
 
@@ -370,11 +393,12 @@ Full entity model, relationships, `RLS` design and recovery algorithms are in [D
 | `exec.events` | Append-only event log per stream (`stream_id`, `seq`), hash-chained (`prev_hash`), never updated or deleted by app roles. |
 | `exec.idempotency_keys` | Unique `(scope, key)` with stored result digest; a repeated request returns the stored result. |
 | `exec.side_effects` | Ledger of external effects: `INTENT_RECORDED → DISPATCHED → COMMITTED` or `FAILED` / `UNKNOWN` / `COMPENSATED`. |
-| `exec.outbox` | Rows written in the same transaction as state changes; relayed to SSE, notifications and telemetry exactly-once-per-consumer by sequence. |
+| `exec.outbox` | Rows written in the same transaction as state changes; relayed to SSE, notifications and telemetry at-least-once by sequence; consumers deduplicate by `message_id` (effectively once per consumer). |
 
 ### 12.3 External Side Effects & Recovery
 
-1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**, and checks that any required approval exists and matches the artifact digest.
+0. **External effects are never dispatched from `RUNNING`.** During `RUNNING` an employee may only *propose* effects: each proposed effect (type, target, full content, schedule) is part of the submitted artifact and therefore covered by its digest. Dispatch happens only in state `EXECUTING_EFFECTS`, which is reachable solely after senior review, a passing independent verification record, the required `CISO`/`CLO`/`CQO` assurance clearance **and** (for Tier 4) human approval — all bound to the **same** artifact digest. Internal writes (`write_internal` tools) are not external effects.
+1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**; the engine refuses the intent unless the task is in `EXECUTING_EFFECTS` and the verification, clearance and approval records match the current artifact digest.
 2. The Tool Gateway dispatches the effect passing the idempotency key to the external system where supported.
 3. The result is recorded as `COMMITTED` (with external reference) or `FAILED`.
 4. **After a crash**, recovery replays from the last checkpoint. For a side effect left in `DISPATCHED`/`UNKNOWN`, the runtime **does not resend**; it runs the integration's reconciliation query (look up by idempotency key / external reference). If the integration cannot be queried, the task goes to `WAITING_APPROVAL` with a `side_effect_reconciliation` request for a human.
@@ -413,7 +437,7 @@ sequenceDiagram
 
 ### 13.2 Agent (Workload) Identity
 
-- Each worker process authenticates to the Control Plane with a workload credential (mTLS client certificate or cloud workload identity) — this identifies the **runtime**, not an employee.
+- Each process role (`worker`, `gateway`, `verifier`) authenticates with its **own** workload credential (mTLS client certificate or cloud workload identity) — this identifies the process role and site, not an employee. Vault policies grant secrets to the `gateway` identity only; the `worker` identity can request capability tokens and claim work but read no secrets. Lifecycle of these credentials: `RB-03`.
 - Per task attempt the Control Plane mints a **capability token**: signed, audience-restricted, ≤ 15 min, bound to the attempt lease, listing tools, model classes, budget reservation and data scope. Gateways and the DB session setup verify it; revocation is a row in `iam.revoked_tokens` checked on every gateway call.
 - Agents never receive provider API keys, database passwords or OAuth refresh tokens. Gateways fetch those from the vault server-side (`ADR-ARC-007`).
 
@@ -421,7 +445,7 @@ sequenceDiagram
 
 | Layer | Where | What it decides |
 |---|---|---|
-| **RBAC** | PDP (Control Plane), mirrored in token claims | Role → permitted actions (e.g. `approve.tier4` only for `human_ceo`/`human_admin`). |
+| **RBAC** | PDP (Control Plane), mirrored in token claims | Role → permitted actions; approval rights are per gate kind and per `SSC-GOV-002` row (§17.3), never a generic "approve Tier 4" permission. |
 | **ABAC** | PDP | Attributes: authority tier, AI tier (`AI-T0`–`T4`), tenant/project membership, department, clearance, data classification, residency, hold status, artifact digest match. |
 | **Separation-of-duty** | PDP **and** DB constraints | `verifier ∉ {maker, senior_reviewer}`; approver ≠ requester; assurance-on-assurance routing (`SSC-KNW-001` §13.2). |
 | **`RLS`** | PostgreSQL | Tenant/project/department/clearance visibility on every tenant-scoped row, including vectors. Backstop if service code is wrong. |
@@ -449,6 +473,8 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 | 11 | `DeletionRevocationPort` | `lifecycle.purge` orchestrator (SQL + `pgvector` + object store + caches + `Mem0` + tombstone log) | agent-runtime (executor) / control-plane (approval) | `knowledge`, `audit` |
 
 **Runtime memory mapping (`CONSTITUTION.md` §10):** working memory = in-process step context, persisted only via checkpoints; episodic = `exec.events`; semantic = bounded `Mem0` over `pgvector`; procedural = Layer 3 playbooks; project/employee/company = Layers 4/2/1; execution state = checkpoints. Redis is **not** required; an optional cache may be added later behind an adapter without becoming a source of truth.
+
+**Consent artifacts (`SSC-KNW-001` §22 item 6, `SSC-SEC-006`):** every consent grant or withdrawal is an immutable `privacy.consent_artifacts` row (subject reference, notice version, purposes, channel, granted/withdrawn, timestamp, evidence digest) plus a `ConsentRecorded` event; outreach and processing checks read the latest artifact per subject and purpose (`SSC-ARC-004` §2).
 
 ---
 
@@ -484,8 +510,10 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 
 - **Native PDP (`BUILD`)** over versioned policy tables (roles, permissions, tier rules, approval thresholds, residency rules, holds). Policies are data reviewed through the same governed-object workflow; every decision records `policy_version`.
 - **External engines** (e.g. OPA, Cedar) were not audited in Phase 1; the PDP sits behind a `PolicyAdapter` so one can replace it after a Phase 1-style audit (`OQ-ARC-02`).
-- **Autonomy tiers:** `SSC-GOV-002` Tier 0–4 for actions; `SSC-SEC-005` `AI-T0`–`T4` for agent capability ceilings. An employee's effective tier for an action = `min(spec tier, tool tier, PDP-computed tier)`; Tier 4 actions always yield `REQUIRE_APPROVAL`.
-- **Holds:** `security_hold` (`CISO`), `legal_hold` (`CLO`), `quality_hold` (`CQO`) attach to tasks, artifacts, projects, employees or integrations. A hold blocks state transitions past `IN_VERIFICATION` and blocks related side effects. Only the placing office or the Human CEO can release.
+- **Autonomy tiers:** `SSC-GOV-002` Tier 0–4 for actions; `SSC-SEC-005` `AI-T0`–`T4` for agent capability ceilings. Two separate computations, never mixed:
+  - **Capability ceiling** (what the agent may attempt) = `min(spec ai_tier, tool required tier, token tier)` — can only *narrow* what an agent can do.
+  - **Required approval tier** (who must sign off) = `max(action tier from SSC-GOV-002, tool side-effect tier, PDP-computed tier)` — can only *raise* the gate; no spec, tool or token setting can lower it. Tier 4 always yields `REQUIRE_APPROVAL` with human approvers.
+- **Holds:** `security_hold` (`CISO`), `legal_hold` (`CLO`), `quality_hold` (`CQO`) attach to tasks, artifacts, plans, projects, employees or integrations and can be placed on any non-terminal state. A hold blocks all forward state transitions and related side effects. AI assurance employees may **place** holds; **release** requires the human accountable for that office (designated in the registry) or the Human CEO — no AI employee releases a hold (`CLAUDE.md` authority rule; stricter than `SSC-GOV-002` §4 item 2, which bars delivery leads).
 - **Kill & emergency stop:** a single `org.runtime_controls` row (`global_state ∈ {RUNNING, PAUSED, STOPPED}`) plus per-employee/per-integration switches. Workers check it at claim, at every step boundary and gateways check it on every call; `STOPPED` also revokes all capability tokens. Triggerable by `human_ceo`, `human_admin` or `CISO` office (`SSC-GOV-002` "Emergency company-wide stop").
 
 ### 17.2 Verification Service
@@ -498,7 +526,31 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 
 - `ApprovalRequest{subject_type, subject_id, subject_digest, tier, required_roles[], reason, risk_summary, expires_at}`.
 - An approval is valid only for the exact `subject_digest`; any change to the artifact, plan, budget or target environment invalidates it.
-- Decisions require an authenticated human with the role, step-up auth for Tier 4, and are written to `assurance.approvals` + an `ApprovalDecided` event in one transaction. Approval is never inferred from silence or timeout; expired requests close as `EXPIRED`.
+- Decisions are written to `assurance.approvals` + an `ApprovalDecided` event in one transaction. Approval is never inferred from silence or timeout; expired requests close as `EXPIRED`.
+- **Gate kinds by tier** (approver must never be the maker or requester):
+
+| Tier | Gate record | Who may decide |
+|---|---|---|
+| 2 | `ExecutiveSignoff` | Owning executive (AI or human) + peer review record |
+| 3 | `AssuranceClearance` | Independent `CISO`/`CLO`/`CQO` office verifier (AI or human) per scope |
+| 4 | `HumanApproval` | Named human roles only, step-up auth; plus `CounselAttestation` where required |
+
+- **Approval policy table** (versioned data, read by the PDP) maps every `SSC-GOV-002` §2 row to its gates. Key rows:
+
+| `SSC-GOV-002` activity | Required records (all bound to the same digest) |
+|---|---|
+| Production deploy / DNS / destructive migration | `AssuranceClearance` (`CISO` + `CQO` + `CLO`) → `HumanApproval` (`human_ceo` or authorized `human_admin`) |
+| Formal risk acceptance `RA-*` | `CISO` (+`CLO`) review → `HumanApproval` (`human_ceo` only) |
+| Security exception `EXC-*` (Medium/Low) | `AssuranceClearance` (`CISO`, +`CLO` if privacy) + `CQO` compensating-control check; renewal >1 → `human_ceo` |
+| Contracts, privacy policy, ToS, DPAs | `AssuranceClearance` (`CLO` + `CQO`) → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
+| External incident / regulatory notification | `CISO` + `CLO` drafts → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
+| `AGPL`/`GPL` adoption | `CLO` + `CISO` → `CounselAttestation` → `HumanApproval` (`human_ceo`) |
+| Financial spend / budget increase | `HumanApproval` (`human_ceo`) |
+| Outbound sends / campaigns | `AssuranceClearance` (`CLO` + `CQO`) → `HumanApproval` |
+| AI employee creation/expansion, Tier 3–4 or privileged | `CHRO` + `CISO` review → `HumanApproval` (`human_ceo` only) |
+| Constitution / Authority Matrix amendment | `CISO` + `CLO` + `CQO` review → `HumanApproval` (`human_ceo` only) |
+
+- **`CounselAttestation`** is recorded by a `human_admin` or `human_ceo` with a reference to qualified counsel's written sign-off (counsel are not system users); it never replaces the `HumanApproval`.
 - Risk acceptances (`RA-*`) and security exceptions (`EXC-*`) are approval subtypes with the limits of `SSC-SEC-001` §1.4; their **content** is stored in the private store (not this public repo).
 
 ---
@@ -507,6 +559,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 
 - **OpenTelemetry** (`REUSE`) SDKs in both deployables; one semantic convention set: `sscorps.tenant_id` (UUID), `sscorps.project_id`, `sscorps.directive_id`, `sscorps.task_id`, `sscorps.attempt_id`, `sscorps.employee_id`, `sscorps.model_id`, `sscorps.tool_id`, `sscorps.cost.amount`.
 - **Redaction processor** runs in-process before export: removes secrets, tokens, raw prompts/outputs for `CONFIDENTIAL`/`RESTRICTED_PII` data; only digests and sizes are exported.
+- **`TelemetryAdapter`** (both deployables) wraps the OTel SDK setup, the redaction processor, the semantic conventions above and exporter selection, so the backend (PostgreSQL via Collector, optional Langfuse OTLP sink, or a future backend) changes by configuration, not code (`SSC-KNW-001` §22 item 3).
 - **Collector** writes to `telemetry` tables in PostgreSQL (authoritative for the Command Center) and optionally to Langfuse MIT core over OTLP (`ADAPT`, no `ee/` modules).
 - **Cost attribution** uses `finops.usage_records` written by the Model Gateway from provider-returned usage (observed), joined to task/directive/project/employee. Telemetry cost attributes are for correlation only; the ledger is the source for reports. Estimates (pre-call reservations, forecasts) are stored and labelled separately.
 - **Evaluation:** versioned datasets in `telemetry.eval_datasets` (retrieval golden sets, claim-grounding sets, Humanizer invariance sets, tool-call correctness sets); runs record dataset version, model/registry version and results. Phase 8 executes them; all targets in `SSC-KNW-001` §21 remain `CANNOT_VERIFY` until then.
@@ -521,7 +574,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 |---|---|---|
 | **Local** | Docker Compose: `control-plane`, `agent-runtime` (N workers), `postgres` (+`pgvector`), `otel-collector`, local sandbox runtime; secrets from a local vault/`.env` outside Git | Development, single-operator use, offline-capable work with local models |
 | **Cloud** | Container platform for both deployables; managed PostgreSQL with `pgvector`, PITR and private networking; managed secret vault/KMS; object storage; Kubernetes with `agent-sandbox` **only** when sandbox volume or isolation needs exceed single-host containers | Multi-tenant or team deployments |
-| **Hybrid** | Control plane + database in cloud; agent-runtime workers on operator hardware connecting **outbound only** (mTLS) to claim work; tenants whose residency requires it pinned to workers + models in-region | Data-residency or cost-sensitive tenants |
+| **Hybrid** | Control plane + database in cloud; `worker`, `gateway` (and optionally `verifier`) processes on operator hardware as **separate containers with separate identities**, connecting **outbound only** (mTLS); the site gateway holds region-local provider credentials; tenants whose residency requires it are pinned to that site's workers + gateway + in-region models | Data-residency or cost-sensitive tenants |
 
 ```mermaid
 flowchart LR
@@ -552,7 +605,7 @@ Environments (`dev`, `staging`, `prod`) are fully separated: different databases
 | Tool / MCP outage | Timeout / error | Step retry with backoff; then escalation; external effects reconciled. |
 | Database unavailable | Connection errors | Workers stop claiming and pause at checkpoint boundary; control plane read-only error state; no local buffering of state changes. |
 | Duplicate message/event | Idempotency key / `(stream, seq)` uniqueness | Second delivery returns stored result; no state change. |
-| Corrupt checkpoint | SHA-256 mismatch or schema failure | Execution marked `FAILED_INTEGRITY`; fall back to previous valid checkpoint only if no side effect committed after it; else human reconciliation. Security alert raised. |
+| Corrupt checkpoint | SHA-256 mismatch or schema failure | Execution stops with `INTEGRITY_FAILURE`; fall back to previous valid checkpoint only if no side effect committed after it; else human reconciliation. Security alert raised. |
 | Budget exhaustion | Reservation failure | Task `WAITING_APPROVAL` with budget request; nothing executes. |
 | Runaway agent loop | Step count / token / wall-clock caps per task | Task stopped, `SEV-2` signal (`SSC-SEC-008` "AI runaway spend/loop"). |
 | Network partition (hybrid) | Lease heartbeats fail | Worker abandons attempt after lease expiry; control plane reassigns. |

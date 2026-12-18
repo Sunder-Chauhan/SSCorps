@@ -7,7 +7,7 @@
 | **Document ID** | `SSC-KNW-001` |
 | **Version** | `1.0` |
 | **Phase** | Phase 2 — Knowledge & Intelligence Architecture (`M3` Prerequisite) |
-| **Status** | Architecture Specification *(Merged via PR #3 `84220f7`; Human CEO `M3` approval pending jointly with `SSC-ARC-001`)* |
+| **Status** | Draft Architecture Specification *(Merged via PR #3 `84220f7`; Human CEO `M3` approval pending jointly with `SSC-ARC-001`)* |
 | **Base Commit** | `929ea599699b261b81e29fbe76748cca7a82bc85` (`origin/main` post-PR #2; accompanied by pre-Phase-2 security housekeeping `VER-NEW-001`–`004` on branch) |
 | **Executive Owners** | `CDO` (Data, Institutional Memory & Schema Authority) · `CAIO` (AI Routing, Humanizer & Retrieval Architecture) |
 | **Independent Assurance** | `CISO` (Tenant/RLS Security) · `CLO` (Jurisdictions & IP) · `CQO` (Anti-Hallucination & Evidence Gates) |

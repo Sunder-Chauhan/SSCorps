@@ -15,7 +15,7 @@
 | Phase 2 commits present on `main` | `664cfb9`, `341111e`, `7b74030`, `074f624`, `a6d96f9` are ancestors of `main` (`git log 929ea59..84220f7`) | `CONFIRMED` |
 | Publication state | Merged via **PR #3** — merge commit `84220f7` by `Sunder-Chauhan`, 2026-12-17 22:31 +0530. No new PR required. | `CONFIRMED` |
 | Branch residue | `feat/phase-2-knowledge-architecture` has `0` commits not in `main` | `CONFIRMED` |
-| Working tree | `main` clean and level with `origin/main` before this work began; no ignored/untracked files present | `CONFIRMED` |
+| Working tree | `main` clean and level with `origin/main` when inspected at the start of this session (point-in-time observation, not re-checkable now); no ignored/untracked files present then | `CANNOT_VERIFY` (past state; re-check with `git status --ignored`) |
 | Phase 2 change size | `18` files, `+1452` / `-28` lines between `929ea59` and `84220f7` | `CONFIRMED` |
 
 ## 2. The 20 Independent Findings (`VER-P2-001`–`VER-P2-020`)
@@ -38,7 +38,7 @@
 | File | Before | After |
 |---|---|---|
 | `MASTER-EXECUTION-PLAN.md` Phase 2 | "Spec Authored — Pending Independent Review & `M3` Approval" | "Merged via PR #3 (`84220f7`); `M3` approval pending with Phase 3" |
-| `README.md` current stage | Phase 2 active | Phase 3–4 under review (see §5 of README) |
+| `README.md` current stage | Phase 2 active | Phase 3–4 under review (see README "Current Project Stage") |
 | `KNOWLEDGE-ARCHITECTURE.md`, `knowledge/README.md` status | "Pending Independent Review & `M3` Approval" | "Merged via PR #3; `M3` approval pending jointly with `SSC-ARC-001`" |
 
 ## 5. Remaining Limitations

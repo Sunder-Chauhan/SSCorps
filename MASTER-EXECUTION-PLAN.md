@@ -66,7 +66,7 @@ SSCorps must be:
 - Extending the reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`), author concrete implementation threat models, Zero-Trust boundary configurations, automated CI Security Release Gate pipelines, Incident Response playbooks, and Disaster Recovery runbooks for the Company OS runtime.
 - Author CLO licensing compliance procedures, privacy workflows (DPDP Act 2023, GDPR, CCPA), and outreach consent/anti-spam rules.
 - **Deliverable:** [Company OS Runbooks](security/runbooks/README.md) (`SSC-SEC-RB-000`–`006`, runbooks `RB-01`–`RB-16`).
-- **Validation:** [Phase 2 closeout](validation/PHASE-2-CLOSEOUT-REPORT.md) (`SSC-VAL-P2-001`) and [Phases 2–4 independent verification](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md) (`SSC-VAL-P24-001`).
+- **Validation:** [Phase 2 closeout](validation/PHASE-2-CLOSEOUT-REPORT.md) (`SSC-VAL-P2-001`) , [Phases 2–4 independent verification](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md) (`SSC-VAL-P24-001`) and [remediation record](validation/PHASE-2-4-REMEDIATION-RECORD.md) (`SSC-VAL-P24-002`).
 
 ### Phase 5 — Core Repository Scaffolding & Adapter Setup
 - Establish full runtime, integration, skill, template, evaluation, and CLI folder structure in `SSCorps`.
