@@ -6,6 +6,8 @@ settings end with the transaction. A missing tenant makes RLS return no rows (fa
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -66,6 +68,7 @@ class Tx:
 
 @contextmanager
 def scoped(con: pg8000.native.Connection, scope: Scope) -> Iterator[Tx]:
+    """Trusted zones only (gateway): the process verified the caller's token and sets the context."""
     con.run("BEGIN")
     try:
         con.run("SELECT set_config('app.tenant_id', :t, true)", t=scope.tenant_id)
@@ -77,3 +80,27 @@ def scoped(con: pg8000.native.Connection, scope: Scope) -> Iterator[Tx]:
     except BaseException:
         con.run("ROLLBACK")
         raise
+
+
+@contextmanager
+def bound(con: pg8000.native.Connection, credential: str, project_ids: tuple[str, ...] = ()) -> Iterator[Tx]:
+    """Worker and verifier sessions: the database verifies the workload credential and derives tenant
+    and actor from it (migration 0008, VER-P6-003). The process may only narrow the project scope."""
+    for value in project_ids:
+        uuid.UUID(value)
+    con.run("BEGIN")
+    try:
+        con.run("SELECT sec.bind_workload(:c)", c=credential)
+        con.run("SELECT set_config('app.project_ids', :p, true)", p=",".join(project_ids))
+        yield Tx(con)
+        con.run("COMMIT")
+    except BaseException:
+        con.run("ROLLBACK")
+        raise
+
+
+def credential_subject(credential: str) -> str:
+    """Read (not verify) the subject of a workload credential; the control plane and DB verify it."""
+    body = credential.split(".")[0]
+    padded = body + "=" * (-len(body) % 4)
+    return str(json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))["sub"])

@@ -41,10 +41,42 @@ These run only when `SSCORPS_ENV` is `development` or `test`.
 | `apps/control-plane/src/e2e.test.ts` | Directive → plan → human plan approval → maker → crash → resume from checkpoint without repeating a step → senior review → independent verification → `CQO` and `CLO` clearances → step-up Tier 4 approval → gateway dispatch → settlement. Also checks that hash chains verify, claims and telemetry stay separate, and effects go only to the sandbox. |
 | `apps/control-plane/src/engine.test.ts` | Backlog `B5-02` #2, `B5-03`, `B5-04`, `B5-06`, `B5-08`, `B5-09`, `B5-10`, `B5-11`, `B5-14`, `B5-17`. |
 | `apps/control-plane/src/orchestrator.test.ts` | Plan validation (unknown department, forward dependency, invented office, size limits, forced Tier 4). |
-| `runtime/tests/test_runtime.py` | Verifier labels, TS/Python canonical JSON parity, token checks, memory redaction, mock provider. |
+| `runtime/tests/test_runtime.py` | Verifier labels (full-quote rule), whole-artifact checks, TS/Python canonical JSON parity, token checks including contract-schema validation, memory redaction, mock provider. |
+| `apps/control-plane/src/remediation.test.ts` | `VER-P6-002/006/008/014`: credential misuse (wrong role, self-minted key, other tenant, approval route), rework cycle with findings, fabricated claims labelled `SUSPECTED` with nothing dispatched. |
+| `apps/control-plane/src/pdp.test.ts` | `VER-P6-011`: office gates. |
+| `packages/db/src/security.test.ts` | Adds `VER-P6-001/003/004/005/007`: plan-bound intents, fail-closed tiers at dispatch, credential binding, revoked audit/outbox/idempotency writes, stale dispatch → `UNKNOWN`. |
 
 ## 4. Known limits
 
 - One pg8000 connection per runtime process. The workers are single-threaded, and the gateway serializes access to its connection.
 - The plan approval decision and every Tier 4 decision need a human with step-up in the last 5 minutes. The engine refuses an AI principal regardless of the role it claims.
 - Load, cost and the pgvector benchmark (`OQ-ARC-06`) are Phase 8 work.
+
+## 5. Remediation of the M5 independent review (SSC-VAL-P6-001)
+
+Maker fixes for [SSC-VAL-P6-001](../validation/M5-INDEPENDENT-REVIEW.md). Status is the maker's claim until a fresh-context re-review confirms it. Database changes are in migration `0008_remediation_ver_p6.sql`.
+
+| Finding | Fix | Test |
+|---|---|---|
+| `VER-P6-001` Blocker | Effect-type registry `org.effect_type` with tiers; unregistered types are Tier 4 (`sec.effect_tier`). The plan parser and `advanceVerified` take tiers from the registry, not from keywords. `record_side_effect_intent` refuses any effect not in the approved plan (type, target and payload). `begin_dispatch` re-checks the tier of the recorded effect. | `security.test.ts` (plan-bound intents, `bank.transfer` refused without Tier 4); `orchestrator.test.ts` |
+| `VER-P6-002` High | Workers and verifiers receive only `SSCORPS_WORKLOAD_CREDENTIAL`, minted by the control plane for one employee and role (`issueWorkloadCredential`), bound to the tenant. No process but the control plane holds the workload key. | `remediation.test.ts` |
+| `VER-P6-003` High | `sec.bind_workload` (SECURITY DEFINER, pgcrypto HMAC) verifies the credential per transaction and records tenant and actor. For worker and verifier roles, `sec.tenant_id()`/`actor_id()`/`actor_kind()` come from that binding; their own settings are ignored. | `security.test.ts` (unbound sees nothing; forged/expired/wrong-role/wrong-key refused; one transaction only) |
+| `VER-P6-004` High | `INSERT` on `audit.audit_event` revoked from runtime and verifier. The control plane audits the verification verdict. | `security.test.ts`; `remediation.test.ts` (verdict audit row) |
+| `VER-P6-005` Medium | Runtime `INSERT` on `exec.idempotency_key` and `exec.outbox` revoked. Gateway replays are bound to the token's task (`model:<task>`) and happen only after stop, hold and lease checks. | `security.test.ts` |
+| `VER-P6-006` Medium | `work.task.rework_cycle`; checkpoints are keyed by (task, cycle, step). A rework claim carries the findings, and the worker passes them to the model. | `remediation.test.ts` |
+| `VER-P6-007` Medium | `exec.mark_dispatch_unknown` (control plane only). Settlement marks dispatches with no result after 10 minutes as `UNKNOWN`, so the task moves to `RECONCILING`. | `security.test.ts` |
+| `VER-P6-008` Medium | One claim per step, one evidence event per claim, and the quote must equal the recorded output. The verifier also checks every step is claimed once, no evidence is reused, and the artifact outputs equal the verified outputs. | `test_runtime.py`; `remediation.test.ts` (`--fabricate`) |
+| `VER-P6-009` Medium | `releaseHold` goes through `transition()`, restricted to the hold-release mapping. | `engine.test.ts` |
+| `VER-P6-010` Low | A superseded approval request is committed, then the refusal is reported. | covered by the e2e approval paths |
+| `VER-P6-011` Low | Only the named office places, clears or releases its gate; the Human CEO places and releases `HUMAN_CEO` holds. This follows `AUTHORITY-MATRIX.md` line 38 ("independent hard veto"). Reversible assumption: if the Human CEO wants an override, it needs an ADR. | `pdp.test.ts`; `engine.test.ts` |
+| `VER-P6-012` Low | Gateway: contract-schema validation of tokens, project stops and holds, active-attempt check for step and review calls, atomic budget reservation trued up after the call. | `test_runtime.py` |
+| `VER-P6-013` Low | Claim-forcing uses role membership. `org.runtime_control` has `tenant_id`, RLS and a tenant-scoped key. | `security.test.ts` (forced `claim` + bound actor) |
+| `VER-P6-014` Low | Added the negative tests in this table, a real `placeHold` lock-ordering test, and the fabricated-claim fault. | as listed |
+
+Also changed: dependent tasks are released when their last dependency completes, in the same transaction (previously only on settlement).
+
+Residual risks (open):
+
+- The workload key is a local stub (`OQ-ARC-05` vault); the binding key sits in `sec.binding_key` (readable only by `sscorps_definer`). Production needs a vault and rotation.
+- The verifier proves only that the model produced the quoted output. Whether that output is true is checked by the senior review and the office gates, not by the verifier.
+- Superuser connections bypass binding and RLS. Production must never run application roles as superuser.

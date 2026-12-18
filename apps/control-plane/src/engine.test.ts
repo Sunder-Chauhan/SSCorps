@@ -83,6 +83,40 @@ describe.skipIf(!hasDb)('task engine guarantees', () => {
     expect(await releaseHold(control, CLO, tenantId, h2)).toEqual({ [review]: 'IN_REVIEW' });
   });
 
+  it('VER-P6-011: an office places and releases only its own holds; the Human CEO cannot lift an office veto', async () => {
+    const id = await task('READY');
+    await expect(hold(CLO, 'CISO', id)).rejects.toThrow(/DENIED/); // a CLO cannot place a hold in the CISO's name
+    await expect(hold(CEO, 'CISO', id)).rejects.toThrow(/DENIED/);
+    const h = await hold(CISO, 'CISO', id);
+    await expect(releaseHold(control, CEO, tenantId, h)).rejects.toThrow(/DENIED/);
+    expect(await releaseHold(control, CISO, tenantId, h)).toEqual({ [id]: 'READY' });
+    const events = await owner.query<{ event_type: string }>(`SELECT event_type FROM exec.events WHERE stream_id = $1 ORDER BY seq`, [id]);
+    // VER-P6-009: release goes through the shared transition path, so it leaves a TaskStateChanged event.
+    expect(events.rows.map((e) => e.event_type)).toContain('TaskStateChanged');
+  });
+
+  it('VER-P6-014: the real placeHold waits behind a dispatch lock, then the dispatch re-check refuses the held task', async () => {
+    const id = await task('EXECUTING_EFFECTS');
+    const effectId = await effect(id, await attempt(id, false), 'INTENT_RECORDED');
+    // begin_dispatch (SECURITY DEFINER) takes FOR SHARE on the task first; hold the same lock here.
+    const dispatcher = await owner.connect();
+    let held = false;
+    try {
+      await dispatcher.query('BEGIN');
+      await dispatcher.query('SELECT 1 FROM work.task WHERE id = $1 FOR SHARE', [id]);
+      const placing = hold(CISO, 'CISO', id).finally(() => { held = true; });
+      await new Promise((r) => setTimeout(r, 400));
+      expect(held).toBe(false); // placeHold's FOR UPDATE waits for the in-flight dispatch transaction
+      await dispatcher.query('COMMIT');
+      await placing;
+    } finally {
+      dispatcher.release();
+    }
+    expect(await stateOf(id)).toBe('ON_HOLD');
+    await expect(withScope(gateway, { tenantId, actorKind: 'system', actorId: 'gateway' }, (c) =>
+      c.query('SELECT * FROM exec.begin_dispatch($1)', [effectId]))).rejects.toThrow(/GATE_RECHECK_FAILED/);
+  });
+
   it('B5-09: a hold placed during a dispatch re-check is ordered before it; the dispatch is refused', async () => {
     const id = await task('EXECUTING_EFFECTS');
     const effectId = await effect(id, await attempt(id, false), 'INTENT_RECORDED');

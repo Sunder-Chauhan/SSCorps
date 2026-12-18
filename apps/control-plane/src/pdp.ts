@@ -20,7 +20,7 @@ const RULES: Record<Action, Rule> = {
   'directive.create': { roles: ['human_ceo', 'human_admin'] },
   'plan.approve': { roles: ['human_ceo', 'human_admin'], stepUp: true },
   'approval.human': { roles: ['human_ceo'], stepUp: true },
-  'approval.clearance': { roles: ['human_ceo', 'ciso', 'clo', 'cqo'], stepUp: true },
+  'approval.clearance': { roles: ['ciso', 'clo', 'cqo'], stepUp: true },
   'hold.place': { roles: ['human_ceo', 'ciso', 'clo', 'cqo'] },
   'hold.release': { roles: ['human_ceo', 'ciso', 'clo', 'cqo'], stepUp: true },
   'task.pause': { roles: ['human_ceo', 'human_admin', 'ciso', 'clo', 'cqo'], employees: true },
@@ -44,9 +44,11 @@ export function decide(principal: Principal, action: Action, ctx: { office?: str
   }
   if (principal.kind === 'system') return { allow: false, reason: 'system principals act only through engine transitions' };
   let roles = rule.roles;
-  if (action === 'approval.clearance' || action === 'hold.release') {
+  if (action === 'approval.clearance' || action === 'hold.release' || action === 'hold.place') {
+    // CISO, CLO and CQO hold independent vetoes (SSC-GOV-002): only the office itself places, clears
+    // or releases its own gate. The Human CEO places and releases HUMAN_CEO holds (VER-P6-011).
     const officeRole = ctx.office ? OFFICE_ROLE[ctx.office] : undefined;
-    roles = officeRole ? ['human_ceo', officeRole] : ['human_ceo'];
+    roles = officeRole ? [officeRole] : ['human_ceo'];
   }
   if (!principal.roles.some((r) => roles.includes(r))) return { allow: false, reason: `requires one of ${roles.join(', ')}` };
   if (rule.stepUp && !hasFreshStepUp(principal, ctx.now)) return { allow: false, reason: 'fresh step-up authentication required', needsStepUp: true };

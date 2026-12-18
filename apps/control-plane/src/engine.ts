@@ -21,7 +21,7 @@ interface TaskRow {
   spec: Record<string, unknown>; state: TaskState; paused_by_kind: string | null; paused_by_id: string | null;
   maker_id: string | null; senior_reviewer_id: string | null; verifier_id: string | null; requires_tier4: boolean;
   required_offices: string[]; depends_on: string[]; attempts: number; max_attempts: number; effects_dispatched: boolean;
-  artifact_digest: string | null;
+  artifact_digest: string | null; rework_cycle: number; last_error: string | null;
 }
 
 export interface EngineConfig { tokenKey: string; leaseSeconds: number }
@@ -78,11 +78,18 @@ async function blockedReason(c: Client, taskId: string): Promise<string | null> 
 }
 
 /** The single task-state writer. `as` is the principal whose authority the move uses. */
+// Sending work back for rework starts a new checkpoint lineage (VER-P6-006).
+const REWORK_FROM = new Set<TaskState>(['IN_REVIEW', 'IN_VERIFICATION', 'AWAITING_HUMAN']);
+
 async function transition(c: Client, t: TaskRow, to: TaskState, as: Principal, guard: string,
-  extra: { pausedBy?: Principal; lastError?: string } = {}): Promise<TaskRow> {
+  extra: { pausedBy?: Principal; lastError?: string; holdReleaseFrom?: TaskState } = {}): Promise<TaskRow> {
   const from = t.state;
   const ctx = t.paused_by_kind ? { pausedByKind: t.paused_by_kind as 'human' | 'employee' | 'system' } : {};
-  if (!allowedTransition(from, to, actorOf(as), ctx)) throw new EngineError('DENIED', `${as.kind} may not move ${from} → ${to}`);
+  // Leaving ON_HOLD follows the shared hold-release mapping (checked by the caller with holdReleaseTarget).
+  const permitted = extra.holdReleaseFrom !== undefined
+    ? from === 'ON_HOLD' && actorOf(as) === 'human' && holdReleaseTarget(extra.holdReleaseFrom, t.effects_dispatched, 'human') === to
+    : allowedTransition(from, to, actorOf(as), ctx);
+  if (!permitted) throw new EngineError('DENIED', `${as.kind} may not move ${from} → ${to}`);
   if (['READY', 'RUNNING', 'EXECUTING_EFFECTS'].includes(to) && to !== from) {
     const blocked = await blockedReason(c, t.id);
     if (blocked && !(to === 'READY' && from === 'RUNNING')) throw new EngineError(blocked, `task is ${blocked.toLowerCase()}`);
@@ -90,19 +97,22 @@ async function transition(c: Client, t: TaskRow, to: TaskState, as: Principal, g
   const pausedKind = to === 'PAUSED' ? (extra.pausedBy ?? as).kind : null;
   const pausedId = to === 'PAUSED' ? (extra.pausedBy ?? as).id : null;
   const r = await c.query<TaskRow>(
-    `UPDATE work.task SET state = $2, paused_by_kind = $3, paused_by_id = $4, last_error = coalesce($5, last_error), updated_at = now()
-     WHERE id = $1 RETURNING *`, [t.id, to, pausedKind, pausedId, extra.lastError ?? null]);
+    `UPDATE work.task SET state = $2, paused_by_kind = $3, paused_by_id = $4, last_error = coalesce($5, last_error), updated_at = now(),
+       rework_cycle = rework_cycle + $6 WHERE id = $1 RETURNING *`,
+    [t.id, to, pausedKind, pausedId, extra.lastError ?? null, to === 'READY' && REWORK_FROM.has(from) ? 1 : 0]);
   await recordEvent(c, t, 'TaskStateChanged', as, { from, to, guard });
   await audit(c, t.tenant_id, t.project_id, as, 'TaskStateChanged', 'task', t.id, to, { from, guard });
   const row = r.rows[0];
   if (!row) throw new EngineError('NOT_FOUND', 'task');
+  // Dependants become READY in the same transaction their last dependency completes in.
+  if (to === 'COMPLETED' && row.directive_id) await releaseReadyTasks(c, row.directive_id);
   return row;
 }
 
 // ---------------------------------------------------------------- claim (ClaimTask, B5-03)
 export type ClaimMode = 'work' | 'review' | 'effects';
 
-export interface Claim { task: TaskRow; attemptId: string; leaseExpiresAt: string; token: string }
+export interface Claim { task: TaskRow; attemptId: string; leaseExpiresAt: string; token: string; feedback: unknown[] }
 
 /** Expired leases: attempt ABANDONED; RUNNING → READY or FAILED; EXECUTING_EFFECTS/RECONCILING keep their state. */
 async function sweepExpiredLeases(c: Client): Promise<void> {
@@ -123,6 +133,7 @@ export async function claimTask(pool: Pool, cfg: EngineConfig, worker: { employe
   return withScope(pool, scopeOf(p, worker.tenantId), async (c) => {
     await sweepExpiredLeases(c);
     const stop = await c.query(`SELECT 1 FROM org.runtime_control WHERE stopped AND (scope = 'global' OR (scope = 'employee' AND scope_id = $1))`, [worker.employeeId]);
+    // Project-scope stops are enforced per task through sec.task_blocked().
     if (stop.rowCount) return null;
     const emp = await c.query<{ spec_version: number; department_id: string; ai_tier: number; status: string }>(
       'SELECT spec_version, department_id, ai_tier, status FROM org.employee WHERE id = $1', [worker.employeeId]);
@@ -157,7 +168,17 @@ export async function claimTask(pool: Pool, cfg: EngineConfig, worker: { employe
       department_id: e.department_id, ai_tier: e.ai_tier, allowed_tools: [], allowed_model_classes: ['standard'],
       budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal', residency_policy: 'any', iat, exp: iat + 900,
     };
-    return { task: t, attemptId, leaseExpiresAt: lease.rows[0]?.exp ?? '', token: signToken(claims, cfg.tokenKey) };
+    // Rework: hand the maker the findings that sent the task back (review, verification, human), as data.
+    const feedback: unknown[] = [];
+    if (mode === 'work' && t.rework_cycle > 0) {
+      const fb = await c.query<{ kind: string; detail: unknown }>(
+        `(SELECT 'review' AS kind, findings AS detail, created_at FROM assurance.review WHERE task_id = $1 AND decision <> 'pass')
+         UNION ALL (SELECT 'verification', per_claim, created_at FROM assurance.verification_record WHERE task_id = $1 AND overall = 'fail')
+         ORDER BY created_at DESC LIMIT 5`, [t.id]);
+      feedback.push(...fb.rows.map((r) => ({ kind: r.kind, detail: r.detail })));
+      if (t.last_error) feedback.push({ kind: 'last_error', detail: t.last_error });
+    }
+    return { task: t, attemptId, leaseExpiresAt: lease.rows[0]?.exp ?? '', token: signToken(claims, cfg.tokenKey), feedback };
   });
 }
 
@@ -247,8 +268,9 @@ async function advanceVerified(c: Client, taskId: string): Promise<TaskState> {
     if (!d) { await openRequest(c, t, 'assurance_clearance', 3, `${office} clearance for "${t.title}"`, office); return t.state; }
     if (d !== 'approved') return (await transition(c, t, 'READY', SYSTEM, 'verification_failed', { lastError: `${office} clearance ${d}` })).state;
   }
-  const fx = await c.query('SELECT 1 FROM exec.side_effect WHERE task_id = $1 AND status = $2', [t.id, 'INTENT_RECORDED']);
-  if (t.requires_tier4) {
+  const fx = await c.query<{ tier: number }>('SELECT sec.effect_tier(effect_type) AS tier FROM exec.side_effect WHERE task_id = $1 AND status = $2', [t.id, 'INTENT_RECORDED']);
+  // Fail closed: any recorded effect whose registered tier is 4 (or that is unregistered) needs the Human CEO.
+  if (t.requires_tier4 || fx.rows.some((r) => r.tier >= 4)) {
     await openRequest(c, t, 'human_approval', 4, `Tier 4 approval for "${t.title}"`, null);
     return (await transition(c, t, 'AWAITING_HUMAN', SYSTEM, 'verified_cleared_tier4_required')).state;
   }
@@ -260,13 +282,26 @@ export async function verificationCompleted(pool: Pool, verifierId: string, tena
   return withScope(pool, scopeOf({ kind: 'employee', id: verifierId }, tenantId), async (c) => {
     const t = await lockTask(c, taskId);
     if (t.verifier_id !== verifierId) throw new EngineError('DENIED', 'not the assigned verifier');
+    const v = await c.query<{ overall: string }>('SELECT overall FROM assurance.verification_record WHERE task_id = $1 AND artifact_digest = $2 AND verifier_id = $3 ORDER BY created_at DESC LIMIT 1',
+      [t.id, t.artifact_digest, verifierId]);
+    await audit(c, t.tenant_id, t.project_id, { kind: 'employee', id: verifierId }, 'VerificationVerdict', 'task', t.id, v.rows[0]?.overall ?? 'missing', { artifact_digest: t.artifact_digest });
     return advanceVerified(c, taskId);
   });
 }
 
 // ---------------------------------------------------------------- human approvals and clearances
+const SUPERSEDED = 'superseded' as const;
+
 export async function decideApproval(pool: Pool, human: Principal, tenantId: string,
   input: { requestId: string; decision: 'approved' | 'rejected' | 'changes_requested' }): Promise<TaskState | 'plan'> {
+  if (human.kind !== 'human') throw new EngineError('DENIED', 'approvals are decided by humans');
+  const result = await decideInScope(pool, human, tenantId, input);
+  if (result === SUPERSEDED) throw new EngineError('INVALID_REQUEST', 'artifact changed since the request; it was superseded');
+  return result;
+}
+
+async function decideInScope(pool: Pool, human: Principal, tenantId: string,
+  input: { requestId: string; decision: 'approved' | 'rejected' | 'changes_requested' }): Promise<TaskState | 'plan' | typeof SUPERSEDED> {
   if (human.kind !== 'human') throw new EngineError('DENIED', 'approvals are decided by humans');
   return withScope(pool, scopeOf(human, tenantId), async (c) => {
     const r = await c.query<{ id: string; kind: string; task_id: string | null; directive_id: string | null; subject_digest: string; office: string | null; status: string; project_id: string; tenant_id: string }>(
@@ -283,8 +318,9 @@ export async function decideApproval(pool: Pool, human: Principal, tenantId: str
     authorize(human, req.kind === 'human_approval' ? 'approval.human' : 'approval.clearance', req.office ?? undefined);
     const t = await lockTask(c, req.task_id ?? '');
     if (t.artifact_digest !== req.subject_digest) {
+      // Committed with this transaction; the caller reports the refusal afterwards (VER-P6-010).
       await c.query(`UPDATE assurance.approval_request SET status = 'superseded' WHERE id = $1`, [req.id]);
-      throw new EngineError('INVALID_REQUEST', 'artifact changed since the request; it was superseded');
+      return SUPERSEDED;
     }
     const maker = t.maker_id ?? 'unknown';
     await c.query(`INSERT INTO assurance.gate_record (tenant_id, project_id, gate_kind, subject_type, subject_id, subject_digest, office, maker_id,
@@ -320,8 +356,11 @@ async function releaseReadyTasks(c: Client, directiveId: string): Promise<number
 
 // ---------------------------------------------------------------- effects settlement and human resolution
 /** Settle EXECUTING_EFFECTS tasks from the ledger (gateway-recorded outcomes). Also releases dependants. */
-export async function settleEffects(pool: Pool, tenantId: string): Promise<number> {
+export async function settleEffects(pool: Pool, tenantId: string, staleAfter = '10 minutes'): Promise<number> {
   return withScope(pool, scopeOf(SYSTEM, tenantId), async (c) => {
+    // A dispatch with no recorded result (gateway crash) becomes UNKNOWN, then the task reconciles (VER-P6-007).
+    const stale = await c.query<{ id: string }>(`SELECT id FROM exec.side_effect WHERE status = 'DISPATCHED' AND updated_at < now() - $1::interval`, [staleAfter]);
+    for (const e of stale.rows) await c.query('SELECT 1 FROM exec.mark_dispatch_unknown($1, $2::interval)', [e.id, staleAfter]);
     const r = await c.query<{ id: string }>(`SELECT id FROM work.task WHERE state = 'EXECUTING_EFFECTS'`);
     let changed = 0;
     for (const { id } of r.rows) {
@@ -364,7 +403,7 @@ export async function resolveSideEffect(pool: Pool, human: Principal, tenantId: 
 // ---------------------------------------------------------------- holds (B5-08, B5-09, B5-17)
 export async function placeHold(pool: Pool, p: Principal, tenantId: string,
   input: { holdType: 'security' | 'legal' | 'quality'; office: 'CISO' | 'CLO' | 'CQO' | 'HUMAN_CEO'; subjectType: 'task' | 'project'; subjectId: string; projectId: string; reason: string }): Promise<string> {
-  authorize(p, 'hold.place');
+  authorize(p, 'hold.place', input.office);
   return withScope(pool, scopeOf(p, tenantId), async (c) => {
     const ids = input.subjectType === 'task' ? [input.subjectId]
       : (await c.query<{ id: string }>(`SELECT id FROM work.task WHERE project_id = $1 AND state NOT IN ('COMPLETED','CANCELLED') ORDER BY id`, [input.subjectId])).rows.map((r) => r.id);
@@ -413,8 +452,8 @@ export async function releaseHold(pool: Pool, human: Principal, tenantId: string
       const pre = await c.query<{ pre_hold_state: TaskState }>('SELECT pre_hold_state FROM assurance.hold_task WHERE hold_id = $1 AND task_id = $2', [holdId, t.id]);
       const preState = pre.rows[0]?.pre_hold_state;
       const target = preState ? holdReleaseTarget(preState, t.effects_dispatched, 'human') : undefined;
-      if (!target) throw new EngineError('DENIED', `no permitted release target for ${t.id}`);
-      await c.query('UPDATE work.task SET state = $2, updated_at = now() WHERE id = $1', [t.id, target]);
+      if (!preState || !target) throw new EngineError('DENIED', `no permitted release target for ${t.id}`);
+      await transition(c, t, target, human, 'hold_released', { holdReleaseFrom: preState });
       await recordEvent(c, t, 'HoldReleased', human, { hold_id: holdId, from: 'ON_HOLD', to: target, pre_hold_state: preState });
       await audit(c, t.tenant_id, t.project_id, human, 'ReleaseHold', 'task', t.id, target, { hold_id: holdId });
       out[t.id] = target;
@@ -461,9 +500,9 @@ export async function setEmergencyStop(pool: Pool, p: Principal, tenantId: strin
   if (!scopeId) throw new EngineError('INVALID_REQUEST', 'scopeId required');
   authorize(p, input.stopped ? 'stop.activate' : input.scope === 'global' ? 'stop.lift.global' : 'stop.lift');
   return withScope(pool, scopeOf(p, tenantId), async (c) => {
-    await c.query(`INSERT INTO org.runtime_control (scope, scope_id, stopped, changed_by, reason) VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT (scope, scope_id) DO UPDATE SET stopped = EXCLUDED.stopped, changed_by = EXCLUDED.changed_by, reason = EXCLUDED.reason, changed_at = now()`,
-    [input.scope, scopeId, input.stopped, p.id, input.reason]);
+    await c.query(`INSERT INTO org.runtime_control (tenant_id, scope, scope_id, stopped, changed_by, reason) VALUES ($6, $1, $2, $3, $4, $5)
+      ON CONFLICT (tenant_id, scope, scope_id) DO UPDATE SET stopped = EXCLUDED.stopped, changed_by = EXCLUDED.changed_by, reason = EXCLUDED.reason, changed_at = now()`,
+    [input.scope, scopeId, input.stopped, p.id, input.reason, tenantId]);
     await audit(c, tenantId, null, p, input.stopped ? 'EmergencyStopActivated' : 'EmergencyStopLifted', 'runtime_control', `${input.scope}:${scopeId}`, input.stopped ? 'stopped' : 'lifted', { reason: input.reason });
     if (!input.stopped) return 0;
     // Stop work in flight: READY/RUNNING tasks in scope are paused by the system (only a human may resume them).

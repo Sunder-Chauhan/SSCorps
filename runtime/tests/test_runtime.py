@@ -13,7 +13,7 @@ from sscorps_runtime.canonical import canonical_json, sha256_digest, sign_token,
 from sscorps_runtime.gateway import GatewayError, check_token
 from sscorps_runtime.memory import _SECRET, embed
 from sscorps_runtime.provider import MockProvider
-from sscorps_runtime.verifier import judge_claim
+from sscorps_runtime.verifier import judge_artifact, judge_claim
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY = "unit-test-key-0123456789abcdef0123456789"
@@ -24,15 +24,32 @@ def _event(output: str, stream: str = "s1", source: str = "telemetry") -> dict:
 
 
 def test_verifier_labels_claims_against_telemetry_only() -> None:
-    ev = {"e1": _event("Completed: write tests. Result reference abc.")}
+    out = "Completed: write tests. Result reference abc."
+    ev = {"e1": _event(out)}
     ref = [{"kind": "event", "id": "e1"}]
-    assert judge_claim({"claim": "c", "quote": "write tests", "evidence_refs": ref}, ev, "s1")["label"] == "CONFIRMED"
-    assert judge_claim({"claim": "c", "quote": "deployed to prod", "evidence_refs": ref}, ev, "s1")["label"] == "SUSPECTED"
-    assert judge_claim({"claim": "c", "evidence_refs": []}, ev, "s1")["label"] == "CANNOT_VERIFY"
+    claim = {"claim": "c", "step_seq": 0, "quote": out, "evidence_refs": ref}
+    assert judge_claim(claim, ev, "s1")["label"] == "CONFIRMED"
+    # VER-P6-008: a partial quote, an embellished quote or a missing quote is not support.
+    assert judge_claim({**claim, "quote": "write tests"}, ev, "s1")["label"] == "SUSPECTED"
+    assert judge_claim({**claim, "quote": out + " Deployed to production."}, ev, "s1")["label"] == "SUSPECTED"
+    assert judge_claim({k: v for k, v in claim.items() if k != "quote"}, ev, "s1")["label"] == "SUSPECTED"
+    assert judge_claim({**claim, "evidence_refs": []}, ev, "s1")["label"] == "CANNOT_VERIFY"
+    assert judge_claim({**claim, "evidence_refs": ref + ref}, ev, "s1")["label"] == "CANNOT_VERIFY"
+    assert judge_claim({k: v for k, v in claim.items() if k != "step_seq"}, ev, "s1")["label"] == "CANNOT_VERIFY"
     # Evidence from another task's stream, or an AI's own claim event, is not admissible.
-    assert judge_claim({"claim": "c", "evidence_refs": ref}, ev, "other")["label"] == "CANNOT_VERIFY"
-    claim_ev = {"e1": _event("x", source="claim")}
-    assert judge_claim({"claim": "c", "evidence_refs": ref}, claim_ev, "s1")["label"] == "CANNOT_VERIFY"
+    assert judge_claim(claim, ev, "other")["label"] == "CANNOT_VERIFY"
+    assert judge_claim(claim, {"e1": _event(out, source="claim")}, "s1")["label"] == "CANNOT_VERIFY"
+
+
+def test_verifier_checks_the_whole_artifact() -> None:
+    claims = [{"step_seq": 0, "quote": "a"}, {"step_seq": 1, "quote": "b"}]
+    confirmed = [{"label": "CONFIRMED", "evidence": "e1"}, {"label": "CONFIRMED", "evidence": "e2"}]
+    assert judge_artifact(claims, confirmed, 2, {"outputs": ["a", "b"]}) == []
+    labels = [i["claim"] for i in judge_artifact(claims[:1], confirmed[:1], 2, {"outputs": ["a"]})]
+    assert labels == ["every plan step is claimed exactly once", "artifact outputs equal the verified model outputs"]
+    reused = [{"label": "CONFIRMED", "evidence": "e1"}] * 2
+    assert [i["claim"] for i in judge_artifact(claims, reused, 2, {"outputs": ["a", "b"]})] == ["each evidence event supports one claim"]
+    assert judge_artifact(claims, confirmed, 2, {"outputs": ["a", "B"]})[0]["label"] == "SUSPECTED"
 
 
 def test_canonical_json_matches_typescript() -> None:
@@ -51,12 +68,18 @@ def test_canonical_json_matches_typescript() -> None:
 
 def test_capability_token_checks() -> None:
     now = int(time.time())
-    good = {"iss": "control-plane", "aud": ["model-gateway"], "iat": now, "exp": now + 300}
+    good = {"token_id": "t", "iss": "control-plane", "aud": ["model-gateway"], "sub": "eng-maker-01", "spec_version": 1, "task_id": "x",
+            "attempt_id": "y", "tenant_id": "z", "project_ids": ["p"], "department_id": "engineering", "ai_tier": 2, "allowed_tools": [],
+            "allowed_model_classes": ["mock"], "budget_reservation_id": "r", "data_classification_ceiling": "internal",
+            "residency_policy": "local", "iat": now, "exp": now + 300}
     assert check_token(sign_token(good, KEY), KEY, "model-gateway")["exp"] == now + 300
     for bad, code in [
         ({**good, "exp": now + 901}, "AUTH_FAILED"),
         ({**good, "iat": now - 400, "exp": now - 100}, "AUTH_FAILED"),
         ({**good, "aud": ["tool-gateway"]}, "DENIED"),
+        ({**good, "project_ids": []}, "DENIED"),
+        ({**good, "extra": "claim"}, "AUTH_FAILED"),  # VER-P6-012: the token must match the contract schema
+        ({k: v for k, v in good.items() if k != "task_id"}, "AUTH_FAILED"),
     ]:
         with pytest.raises(GatewayError) as e:
             check_token(sign_token(bad, KEY), KEY, "model-gateway")

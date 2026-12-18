@@ -51,7 +51,7 @@ const MAX_TASKS = 12;
 const MAX_STEPS = 8;
 
 /** Validate the model's plan strictly: it is untrusted model output (SSC-SEC-005 §1.4). */
-export function parsePlan(output: string, departments: ReadonlySet<string>): PlannedTask[] {
+export function parsePlan(output: string, departments: ReadonlySet<string>, effectTier: (type: string) => number): PlannedTask[] {
   let raw: unknown;
   try { raw = JSON.parse(output); } catch { throw new EngineError('SCHEMA_VIOLATION', 'plan is not JSON'); }
   const tasks = (raw as { tasks?: unknown }).tasks;
@@ -70,8 +70,8 @@ export function parsePlan(output: string, departments: ReadonlySet<string>): Pla
     for (const e of effects as Record<string, unknown>[]) {
       if (typeof e.type !== 'string' || typeof e.target !== 'string' || typeof e.payload !== 'object' || e.payload === null) fail('effects');
     }
-    // Any external effect is at least Tier 3; publishing or sending outside the company is Tier 4 (SSC-GOV-002).
-    const external = (effects as { type: string }[]).some((e) => /publish|send|deploy|payment|email|post/i.test(e.type));
+    // Tier comes from the effect registry, never from keywords; unregistered types are Tier 4 (VER-P6-001).
+    const external = (effects as { type: string }[]).some((e) => effectTier(e.type) >= 4);
     return {
       title: x.title as string, department_id: x.department_id as string, steps: x.steps as string[], depends_on: deps as number[],
       requires_tier4: x.requires_tier4 === true || external, required_offices: offices as PlannedTask['required_offices'],
@@ -115,7 +115,8 @@ export async function createDirective(deps: OrchestratorDeps, human: Principal, 
   const ai: Principal = { kind: 'employee', id: 'ai-ceo' };
   return withScope(deps.pool, scopeOf(ai, tenantId, input.projectId), async (c) => {
     const deptRows = await c.query<{ id: string }>('SELECT id FROM org.department');
-    const plan = parsePlan(result.output, new Set(deptRows.rows.map((r) => r.id)));
+    const tiers = new Map((await c.query<{ effect_type: string; tier: number }>('SELECT effect_type, tier FROM org.effect_type')).rows.map((r) => [r.effect_type, r.tier]));
+    const plan = parsePlan(result.output, new Set(deptRows.rows.map((r) => r.id)), (type) => tiers.get(type) ?? 4);
     const planDigest = sha256Digest({ directive_id: directiveId, tasks: plan });
     const used = new Map<string, number>();
     const ids: string[] = [];

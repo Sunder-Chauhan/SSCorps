@@ -4,7 +4,7 @@
 // Every handler takes its tenant from the credential, never from the request body.
 import type { IncomingMessage } from 'node:http';
 import type { HumanPrincipal, IdentityAdapter } from '@sscorps/adapters';
-import { verifyTokenSignature } from '@sscorps/contracts';
+import { signToken, verifyTokenSignature } from '@sscorps/contracts';
 import { withScope, type Pool } from '@sscorps/db';
 import {
   authorize, cancelTask, claimTask, decideApproval, EngineError, pauseTask, placeHold, releaseHold, resolveSideEffect, resumeTask,
@@ -45,11 +45,22 @@ async function human(deps: ApiDeps, req: IncomingMessage): Promise<HumanPrincipa
   return p;
 }
 
-interface WorkloadClaims { sub: string; kind: 'workload'; role: 'worker' | 'verifier'; exp: number }
+interface WorkloadClaims { sub: string; kind: 'workload'; role: 'worker' | 'verifier'; tenant_id: string; exp: number }
+
+/**
+ * Mint a credential for ONE AI employee in ONE role (VER-P6-002). Only the control-plane side (the
+ * supervisor that starts processes) holds the signing key; each process receives only its own
+ * credential, so a maker cannot act as its reviewer or verifier. The database verifies the same
+ * credential to bind tenant and actor (migration 0008, VER-P6-003).
+ */
+export function issueWorkloadCredential(key: string, employeeId: string, role: WorkloadClaims['role'], tenantId: string, ttlSeconds = 8 * 3600): string {
+  const claims: WorkloadClaims = { sub: employeeId, kind: 'workload', role, tenant_id: tenantId, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
+  return signToken(claims, key);
+}
 
 function workload(deps: ApiDeps, req: IncomingMessage, role: WorkloadClaims['role']): { employeeId: string } {
   const c = verifyTokenSignature(bearer(req), deps.workloadKey) as WorkloadClaims | undefined;
-  if (!c || c.kind !== 'workload' || c.role !== role || typeof c.exp !== 'number' || c.exp * 1000 <= Date.now()) {
+  if (!c || c.kind !== 'workload' || c.role !== role || c.tenant_id !== deps.tenantId || typeof c.exp !== 'number' || c.exp * 1000 <= Date.now()) {
     throw new HttpError(401, 'AUTH_FAILED', 'invalid workload credential');
   }
   return { employeeId: c.sub };

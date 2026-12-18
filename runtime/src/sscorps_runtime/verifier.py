@@ -19,74 +19,85 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from .db import Scope, Tx, connect, scoped
-from .worker import http_json, workload_token
+from .db import Tx, bound, connect, credential_subject
+from .worker import http_json
 
 
 def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stream: str) -> dict[str, Any]:
-    refs = claim.get("evidence_refs") or []
-    events = [evidence.get(str(r.get("id"))) for r in refs if isinstance(r, dict) and r.get("kind") == "event"]
-    admissible = [
-        e for e in events
-        if e and e["source"] == "telemetry" and e["event_type"] == "ModelCallCompleted" and e["stream_id"] == stream
-    ]
-    if not admissible:
-        return {"claim": claim.get("claim"), "label": "CANNOT_VERIFY", "reason": "no admissible telemetry evidence"}
+    """One claim, one recorded model output (VER-P6-008): the quote is required and must equal the
+    output the gateway recorded for this task. Telemetry proves what the model produced, not that the
+    produced content is true; content correctness is the senior reviewer's and the office gates' job."""
+    refs = [r for r in (claim.get("evidence_refs") or []) if isinstance(r, dict) and r.get("kind") == "event"]
+    base = {"claim": claim.get("claim"), "step_seq": claim.get("step_seq")}
+    if len(refs) != 1 or not isinstance(claim.get("step_seq"), int):
+        return {**base, "label": "CANNOT_VERIFY", "reason": "each claim needs one step number and one evidence event"}
+    e = evidence.get(str(refs[0].get("id")))
+    if not e or e["source"] != "telemetry" or e["event_type"] != "ModelCallCompleted" or e["stream_id"] != stream:
+        return {**base, "label": "CANNOT_VERIFY", "reason": "no admissible telemetry evidence"}
     quote = claim.get("quote")
-    if isinstance(quote, str) and quote and not any(quote in str(e["payload"].get("output", "")) for e in admissible):
-        return {"claim": claim.get("claim"), "label": "SUSPECTED", "reason": "quoted output not found in recorded model output"}
-    return {"claim": claim.get("claim"), "label": "CONFIRMED", "evidence": [e["event_id"] for e in admissible]}
+    if not isinstance(quote, str) or quote != str(e["payload"].get("output", "")):
+        return {**base, "label": "SUSPECTED", "reason": "quoted output differs from the recorded model output"}
+    return {**base, "label": "CONFIRMED", "evidence": e["event_id"]}
+
+
+def judge_artifact(claims: list[dict[str, Any]], per_claim: list[dict[str, Any]], steps: int, content: dict[str, Any]) -> list[dict[str, Any]]:
+    """Whole-artifact checks: every plan step claimed exactly once, each evidence event used once, and
+    the artifact's outputs are exactly the verified quotes in step order."""
+    issues: list[dict[str, Any]] = []
+    seqs = [c.get("step_seq") for c in claims]
+    if sorted(s for s in seqs if isinstance(s, int)) != list(range(steps)) or len(seqs) != steps:
+        issues.append({"claim": "every plan step is claimed exactly once", "label": "SUSPECTED", "reason": f"steps {seqs} vs {steps}"})
+    used = [c.get("evidence") for c in per_claim if c.get("label") == "CONFIRMED"]
+    if len(used) != len(set(used)):
+        issues.append({"claim": "each evidence event supports one claim", "label": "SUSPECTED", "reason": "evidence reused"})
+    by_step = {c.get("step_seq"): c.get("quote") for c in claims}
+    if content.get("outputs") != [by_step.get(i) for i in range(steps)]:
+        issues.append({"claim": "artifact outputs equal the verified model outputs", "label": "SUSPECTED", "reason": "content differs"})
+    return issues
 
 
 @dataclass
 class VerifierConfig:
-    employee_id: str
-    tenant_id: str
+    credential: str  # this verifier's workload credential (role "verifier"); no signing key
     control_url: str
-    workload_key: str
 
 
 class Verifier:
     def __init__(self, cfg: VerifierConfig) -> None:
         self.cfg = cfg
+        self.employee_id = credential_subject(cfg.credential)
         self.con = connect("SSCORPS_VERIFIER_DATABASE_URL")
 
     def run_once(self) -> str | None:
-        scope = Scope(self.cfg.tenant_id, "employee", self.cfg.employee_id)
-        with scoped(self.con, scope) as tx:
+        with bound(self.con, self.cfg.credential) as tx:
             task = tx.one(
                 """SELECT id::text AS id, project_id::text AS project_id, artifact_digest, maker_id, senior_reviewer_id FROM work.task
                    WHERE state = 'IN_VERIFICATION' AND verifier_id = :v
                      AND NOT EXISTS (SELECT 1 FROM assurance.verification_record r WHERE r.task_id = work.task.id
                                      AND r.artifact_digest = work.task.artifact_digest AND r.verifier_id = :v)
                    ORDER BY updated_at LIMIT 1""",
-                v=self.cfg.employee_id,
+                v=self.employee_id,
             )
             if task is None:
                 return None
-            if self.cfg.employee_id in (task["maker_id"], task["senior_reviewer_id"]):
+            if self.employee_id in (task["maker_id"], task["senior_reviewer_id"]):
                 raise RuntimeError("independence violation: verifier is maker or reviewer")
             per_claim, overall = self._verify(tx, task)
             tx.run(
                 """INSERT INTO assurance.verification_record (tenant_id, project_id, task_id, artifact_digest, verifier_id, per_claim, overall)
-                   VALUES (cast(:t as uuid), cast(:p as uuid), cast(:id as uuid), :d, :v, cast(:pc as jsonb), :o)""",
-                t=self.cfg.tenant_id, p=task["project_id"], id=task["id"], d=task["artifact_digest"], v=self.cfg.employee_id,
+                   VALUES (sec.tenant_id(), cast(:p as uuid), cast(:id as uuid), :d, sec.actor_id(), cast(:pc as jsonb), :o)""",
+                p=task["project_id"], id=task["id"], d=task["artifact_digest"],
                 pc=json.dumps(per_claim), o=overall,
             )
-            tx.run(
-                """INSERT INTO audit.audit_event (tenant_id, project_id, actor_kind, actor_id, action, subject_type, subject_id, decision)
-                   VALUES (cast(:t as uuid), cast(:p as uuid), 'employee', :v, 'VerificationVerdict', 'task', :id, :o)""",
-                t=self.cfg.tenant_id, p=task["project_id"], v=self.cfg.employee_id, id=task["id"], o=overall,
-            )
-        token = workload_token(self.cfg.workload_key, self.cfg.employee_id, "verifier")
-        status, res = http_json(f"{self.cfg.control_url}/v1/verification/{task['id']}/completed", {}, token)
+            # The control plane audits the verdict when it is notified (untrusted zones cannot write audit rows).
+        status, res = http_json(f"{self.cfg.control_url}/v1/verification/{task['id']}/completed", {}, self.cfg.credential)
         if status >= 400:
             raise RuntimeError(f"control plane: {status} {res.get('error')}")
         return task["id"]
 
     @staticmethod
     def _verify(tx: Tx, task: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
-        art = tx.one("SELECT claims, proposed_effects FROM work.artifact WHERE task_id = cast(:t as uuid) AND digest = :d",
+        art = tx.one("SELECT claims, proposed_effects, content FROM work.artifact WHERE task_id = cast(:t as uuid) AND digest = :d",
                      t=task["id"], d=task["artifact_digest"])
         if art is None:
             return [{"claim": "artifact", "label": "CANNOT_VERIFY", "reason": "artifact not found"}], "fail"
@@ -101,6 +112,8 @@ class Verifier:
             )
             evidence = {r["event_id"]: r for r in rows}
         per_claim = [judge_claim(c, evidence, task["id"]) for c in claims]
+        spec = tx.one("SELECT jsonb_array_length(coalesce(spec->'steps', '[]'::jsonb)) AS n FROM work.task WHERE id = cast(:t as uuid)", t=task["id"])
+        per_claim += judge_artifact(claims, per_claim, int(spec["n"]) if spec else 0, art["content"] or {})
         intents = tx.rows(
             "SELECT idempotency_key, payload_digest FROM exec.side_effect WHERE task_id = cast(:t as uuid) AND status = 'INTENT_RECORDED'",
             t=task["id"],

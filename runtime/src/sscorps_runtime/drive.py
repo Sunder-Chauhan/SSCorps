@@ -1,7 +1,9 @@
 """One-shot driver for tests and the pilot: runs a single worker/verifier action and prints JSON.
 
-    python -m sscorps_runtime.drive worker <employee> work|review|settle [--crash-after N]
-    python -m sscorps_runtime.drive verifier <employee>
+    python -m sscorps_runtime.drive worker work|review|settle [--crash-after N] [--fabricate]
+    python -m sscorps_runtime.drive verifier
+
+Workers and verifiers take only SSCORPS_WORKLOAD_CREDENTIAL (one employee, one role).
     python -m sscorps_runtime.drive gateway <port>      (serves until killed)
 """
 
@@ -33,14 +35,14 @@ def main(argv: list[str]) -> int:
         return 0
     control = env.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787")
     if role == "verifier":
-        v = Verifier(VerifierConfig(argv[1], env["SSCORPS_TENANT_ID"], control, env["SSCORPS_WORKLOAD_KEY"]))
+        v = Verifier(VerifierConfig(env["SSCORPS_WORKLOAD_CREDENTIAL"], control))
         print(json.dumps({"task": v.run_once()}))
         return 0
     crash = int(argv[argv.index("--crash-after") + 1]) if "--crash-after" in argv else -1
-    w = Worker(WorkerConfig(argv[1], env["SSCORPS_TENANT_ID"], control, env.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788"),
-                            env["SSCORPS_WORKLOAD_KEY"], crash))
+    w = Worker(WorkerConfig(env["SSCORPS_WORKLOAD_CREDENTIAL"], control, env.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788"),
+                            crash, "--fabricate" in argv))
     try:
-        action = argv[2]
+        action = argv[1]
         if action == "settle":
             w.settle()
             result = None

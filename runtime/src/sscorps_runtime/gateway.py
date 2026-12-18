@@ -20,13 +20,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from .canonical import canonical_json, verify_token_signature
 from .db import Scope, Tx, connect, scoped
+from .generated import CapabilityToken
 from .provider import Completion, MockProvider
 
 MAX_TOKEN_TTL = 900
 MAX_BODY = 256 * 1024
 COST_PER_TOKEN = Decimal("0.000002")  # mock price; real prices come from the provider contract
+RESERVATION = Decimal("0.05")  # per-call budget reservation (upper bound for the mock provider)
 
 
 class GatewayError(Exception):
@@ -47,6 +51,12 @@ def check_token(token: str, key: str, audience: str, now: float | None = None) -
         raise GatewayError(401, "AUTH_FAILED", "token expired or not yet valid")
     if audience not in (claims.get("aud") or []) or claims.get("iss") != "control-plane":
         raise GatewayError(403, "DENIED", "token audience")
+    try:  # the full claim set must match the contract schema (VER-P6-012)
+        CapabilityToken.model_validate(claims)
+    except ValidationError as e:
+        raise GatewayError(401, "AUTH_FAILED", "token claims do not match the contract") from e
+    if not claims["project_ids"]:
+        raise GatewayError(403, "DENIED", "token has no project scope")
     return claims
 
 
@@ -81,21 +91,33 @@ class Gateway:
             raise GatewayError(400, "INVALID_REQUEST", "idempotency_key")
         project = claims["project_ids"][0]
         scope = Scope(self.cfg.tenant_id, "system", "gateway", (project,))
+        replay_scope = f"model:{claims['task_id']}"  # a replay is bound to the token's task (VER-P6-005)
         with self.lock, scoped(self.con, scope) as tx:
+            # Stops, holds and lease come before any replay or provider call (VER-P6-005, VER-P6-012).
+            self._refuse_if_stopped(tx, claims["sub"], project)
+            if purpose in ("step", "review"):
+                self._require_active_attempt(tx, claims)
             replay = tx.one(
-                "SELECT result FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = 'model' AND key = :k",
-                t=self.cfg.tenant_id, k=key,
+                "SELECT result FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
+                t=self.cfg.tenant_id, s=replay_scope, k=key,
             )
             if replay:
                 return dict(replay["result"])
-            self._refuse_if_stopped(tx, claims["sub"])
-            budget = tx.one("SELECT ceiling, spent FROM finops.budget WHERE project_id = cast(:p as uuid) FOR UPDATE", p=project)
-            if budget is None or Decimal(budget["spent"]) >= Decimal(budget["ceiling"]):
+            # Atomic reservation of the maximum cost; trued up after the call.
+            reserved = tx.one(
+                """UPDATE finops.budget SET spent = spent + cast(:r as numeric)
+                   WHERE project_id = cast(:p as uuid) AND spent + cast(:r as numeric) <= ceiling RETURNING spent""",
+                r=str(RESERVATION), p=project,
+            )
+            if reserved is None:
                 raise GatewayError(402, "BUDGET_EXCEEDED", "project budget exhausted")
         started = time.monotonic()
         try:
             out: Completion = self.provider.generate(purpose, payload)
         except ConnectionError as e:
+            with self.lock, scoped(self.con, scope) as tx:
+                tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
+                       r=str(RESERVATION), p=project)
             raise GatewayError(503, "PROVIDER_UNAVAILABLE", str(e)) from e
         latency = int((time.monotonic() - started) * 1000)
         cost = COST_PER_TOKEN * (out.input_tokens + out.output_tokens)
@@ -108,7 +130,9 @@ class Gateway:
                 t=self.cfg.tenant_id, p=project, task=claims["task_id"], e=claims["sub"], m=out.model_id,
                 i=out.input_tokens, o=out.output_tokens, c=str(cost), l=latency,
             )
-            tx.run("UPDATE finops.budget SET spent = spent + cast(:c as numeric) WHERE project_id = cast(:p as uuid)", c=str(cost), p=project)
+            tx.run("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
+                      WHERE project_id = cast(:p as uuid)""",
+                   r=str(RESERVATION), c=str(cost), p=project)
             event = {
                 "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
                 "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,
@@ -124,20 +148,33 @@ class Gateway:
             result = {"output": out.output, "event_id": ev["id"] if ev else "", "output_digest": output_digest}
             tx.run(
                 """INSERT INTO exec.idempotency_key (tenant_id, project_id, scope, key, result_digest, result)
-                   VALUES (cast(:t as uuid), cast(:p as uuid), 'model', :k, :d, cast(:r as jsonb))""",
-                t=self.cfg.tenant_id, p=project, k=key, d=output_digest, r=json.dumps(result),
+                   VALUES (cast(:t as uuid), cast(:p as uuid), :s, :k, :d, cast(:r as jsonb))""",
+                t=self.cfg.tenant_id, p=project, s=replay_scope, k=key, d=output_digest, r=json.dumps(result),
             )
         return result
 
     @staticmethod
-    def _refuse_if_stopped(tx: Tx, employee: str) -> None:
+    def _refuse_if_stopped(tx: Tx, employee: str, project: str) -> None:
         stop = tx.one(
             """SELECT scope FROM org.runtime_control WHERE stopped
-               AND (scope = 'global' OR (scope = 'employee' AND scope_id = :e)) LIMIT 1""",
-            e=employee,
+               AND (scope = 'global' OR (scope = 'employee' AND scope_id = :e) OR (scope = 'project' AND scope_id = :p)) LIMIT 1""",
+            e=employee, p=project,
         )
         if stop:
             raise GatewayError(423, "STOPPED", f"emergency stop ({stop['scope']})")
+
+    @staticmethod
+    def _require_active_attempt(tx: Tx, claims: dict[str, Any]) -> None:
+        row = tx.one(
+            """SELECT sec.task_blocked(a.task_id) AS blocked FROM exec.attempt a
+               WHERE a.id = cast(:a as uuid) AND a.task_id = cast(:t as uuid) AND a.employee_id = :e
+                 AND a.status = 'ACTIVE' AND a.lease_expires_at > now()""",
+            a=claims["attempt_id"], t=claims["task_id"], e=claims["sub"],
+        )
+        if row is None:
+            raise GatewayError(409, "LEASE_LOST", "attempt is not an active lease")
+        if row["blocked"]:
+            raise GatewayError(423, str(row["blocked"]), "task is held or stopped")
 
     # ------------------------------------------------------------ side effects
     def dispatch_pending(self) -> int:

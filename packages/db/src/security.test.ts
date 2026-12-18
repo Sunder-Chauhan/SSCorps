@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool } from './index.ts';
-import { DB_URL, hasDb, rolePool, scope, seedFixture, withScope, type Fixture } from './testing.ts';
+import { DB_URL, hasDb, installBindingKey, rolePool, scope, seedFixture, TEST_WORKLOAD_KEY, testCredential, withScope, withWorkload, type Fixture } from './testing.ts';
 
 describe.skipIf(!hasDb)('database security', () => {
   let owner: pg.Pool;
@@ -19,6 +19,7 @@ describe.skipIf(!hasDb)('database security', () => {
     [control, runtime, gateway, verifier] = [rolePool('control'), rolePool('runtime'), rolePool('gateway'), rolePool('verifier')];
     a = await seedFixture(owner);
     b = await seedFixture(owner);
+    await installBindingKey(owner);
   });
   afterAll(async () => { await Promise.all([owner, control, runtime, gateway, verifier].map((p) => p.end())); });
 
@@ -72,11 +73,52 @@ describe.skipIf(!hasDb)('database security', () => {
       await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) =>
         c.query(`UPDATE work.task SET state = 'COMPLETED' WHERE id = $1`, [a.taskId]))).rejects.toThrow(/permission denied/);
     });
-    it('the worker cannot write idempotency results it did not create through the engine path or the outbox as another tenant', async () => {
-      await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query(
-        `INSERT INTO exec.outbox (tenant_id, project_id, topic, payload) VALUES ($1, $2, 't', '{}')`, [b.tenantId, b.projectId]))).rejects.toThrow(/row-level security/);
-      await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query(
-        `UPDATE exec.idempotency_key SET result = '{}'`))).rejects.toThrow(/permission denied/);
+    it('the worker cannot write idempotency results, outbox rows or audit rows at all (VER-P6-004/005)', async () => {
+      const cred = testCredential('eng-maker-01', 'worker', a.tenantId);
+      for (const sql of [
+        `INSERT INTO exec.outbox (tenant_id, project_id, topic, payload) VALUES ($1, $2, 't', '{}')`,
+        `INSERT INTO exec.idempotency_key (tenant_id, project_id, scope, key, result_digest, result) VALUES ($1, $2, 'model:x', 'key-12345', 'd', '{}')`,
+        `INSERT INTO audit.audit_event (tenant_id, project_id, actor_kind, actor_id, action, subject_type, subject_id, decision)
+           VALUES ($1, $2, 'human', 'human:ceo', 'ApproveTier4', 'task', 'x', 'approved')`,
+      ]) {
+        await expect(withWorkload(runtime, cred, [a.projectId], (c) => c.query(sql, [a.tenantId, a.projectId]))).rejects.toThrow(/permission denied/);
+      }
+      await expect(withWorkload(verifier, testCredential('cqo-verifier-01', 'verifier', a.tenantId), [a.projectId], (c) => c.query(
+        `INSERT INTO audit.audit_event (tenant_id, project_id, actor_kind, actor_id, action, subject_type, subject_id, decision)
+         VALUES ($1, $2, 'human', 'human:ceo', 'ApproveTier4', 'task', 'x', 'approved')`, [a.tenantId, a.projectId]))).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  describe('workload credential binding (VER-P6-002/003)', () => {
+    it('an unbound worker session sees no rows even when it sets tenant and actor itself', async () => {
+      const r = await withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query('SELECT id FROM work.task WHERE id = $1', [a.taskId]));
+      expect(r.rowCount).toBe(0);
+    });
+    it('a bound worker sees its tenant, and the tenant comes from the credential, not from settings', async () => {
+      const r = await withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId), [a.projectId], async (c) => {
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [b.tenantId]);
+        return c.query('SELECT sec.tenant_id()::text AS t, sec.actor_id() AS e, (SELECT count(*) FROM work.task WHERE id = $1)::int AS n', [a.taskId]);
+      });
+      expect(r.rows[0]).toEqual({ t: a.tenantId, e: 'eng-maker-01', n: 1 });
+    });
+    it('rejects forged, expired, wrong-role and wrong-key credentials', async () => {
+      const good = testCredential('eng-maker-01', 'worker', a.tenantId);
+      const [body] = good.split('.');
+      const forged = `${Buffer.from(Buffer.from(body ?? '', 'base64url').toString().replace('eng-maker-01', 'eng-reviewer-01')).toString('base64url')}.${good.split('.')[1]}`;
+      for (const cred of [forged, testCredential('eng-maker-01', 'worker', a.tenantId, TEST_WORKLOAD_KEY, 1000),
+        testCredential('eng-maker-01', 'verifier', a.tenantId), testCredential('eng-maker-01', 'worker', a.tenantId, 'another-key-0123456789abcdef0123456')]) {
+        await expect(withWorkload(runtime, cred, [a.projectId], (c) => c.query('SELECT 1'))).rejects.toThrow(/AUTH_FAILED/);
+      }
+    });
+    it('a binding lasts one transaction only', async () => {
+      const c = await runtime.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('SELECT sec.bind_workload($1)', [testCredential('eng-maker-01', 'worker', a.tenantId)]);
+        await c.query('COMMIT');
+        const r = await c.query('SELECT sec.tenant_id() AS t');
+        expect(r.rows[0].t).toBeNull();
+      } finally { c.release(); }
     });
     it('the worker cannot write assurance records or the ledger directly', async () => {
       await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query(
@@ -92,6 +134,66 @@ describe.skipIf(!hasDb)('database security', () => {
       await expect(withScope(control, scope(a, 'human', 'ceo'), (c) => c.query(
         `INSERT INTO assurance.verification_record (tenant_id, project_id, task_id, artifact_digest, verifier_id, per_claim, overall)
          VALUES ($1, $2, $3, 'x', 'cqo-verifier-01', '[]', 'pass')`, [a.tenantId, a.projectId, a.taskId]))).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  describe('effects are bound to the approved plan and tiers fail closed (VER-P6-001)', () => {
+    const planned = { type: 'repo.commit', target: 'site', payload: { file: 'a.md' } };
+    async function runningTask(effects: unknown[]): Promise<{ f: Fixture; attempt: string }> {
+      const f = await seedFixture(owner, 'RUNNING');
+      await owner.query('UPDATE work.task SET spec = $2 WHERE id = $1', [f.taskId, { effects }]);
+      const attempt = randomUUID();
+      await owner.query(`INSERT INTO exec.attempt (id, tenant_id, project_id, task_id, employee_id, spec_version, lease_owner, lease_expires_at, status)
+        VALUES ($1, $2, $3, $4, 'eng-maker-01', 1, 'test', now() + interval '1 minute', 'ACTIVE')`, [attempt, f.tenantId, f.projectId, f.taskId]);
+      return { f, attempt };
+    }
+    const intent = (f: Fixture, attempt: string, e: { type: string; target: string; payload: object }, who = 'eng-maker-01', key = 'effect-key-1') =>
+      withWorkload(runtime, testCredential(who, 'worker', f.tenantId), [f.projectId], (c) => c.query(
+        'SELECT exec.record_side_effect_intent($1, $2, $3, $4, $5, $6)', [f.taskId, attempt, e.type, e.target, e.payload, `${f.taskId}:${key}`]));
+
+    it('records an effect named in the plan and refuses any other type, target or payload', async () => {
+      const { f, attempt } = await runningTask([planned]);
+      await intent(f, attempt, planned);
+      for (const bad of [{ ...planned, type: 'content.publish' }, { ...planned, target: 'prod' }, { ...planned, payload: { file: 'b.md' } }]) {
+        await expect(intent(f, attempt, bad, 'eng-maker-01', `k-${bad.type}-${bad.target}-${JSON.stringify(bad.payload).length}`)).rejects.toThrow(/not in the approved plan/);
+      }
+    });
+    it('only the leasing employee records intents, whatever it claims to be', async () => {
+      const { f, attempt } = await runningTask([planned]);
+      await expect(intent(f, attempt, planned, 'eng-reviewer-01')).rejects.toThrow(/only the leasing employee/);
+    });
+    it('an unregistered effect type needs Tier 4 human approval at dispatch even if the plan said otherwise', async () => {
+      const odd = { type: 'bank.transfer', target: 'acct', payload: { amount: 1 } };
+      const { f, attempt } = await runningTask([odd]);
+      await intent(f, attempt, odd);
+      const e = (await owner.query<{ id: string; idempotency_key: string; payload_digest: string }>(
+        'SELECT id, idempotency_key, payload_digest FROM exec.side_effect WHERE task_id = $1', [f.taskId])).rows[0];
+      const digest = 'sha256:' + 'a'.repeat(64);
+      await owner.query(`INSERT INTO work.artifact (tenant_id, project_id, task_id, version, digest, content, proposed_effects, submitted_by)
+        VALUES ($1, $2, $3, 1, $4, '{}', $5, 'eng-maker-01')`, [f.tenantId, f.projectId, f.taskId, digest, JSON.stringify([{ idempotency_key: e?.idempotency_key, payload_digest: e?.payload_digest }])]);
+      await owner.query(`INSERT INTO assurance.review (tenant_id, project_id, task_id, artifact_digest, reviewer_id, decision) VALUES ($1, $2, $3, $4, 'eng-reviewer-01', 'pass')`,
+        [f.tenantId, f.projectId, f.taskId, digest]);
+      await owner.query(`INSERT INTO assurance.verification_record (tenant_id, project_id, task_id, artifact_digest, verifier_id, per_claim, overall)
+        VALUES ($1, $2, $3, $4, 'cqo-verifier-01', '[]', 'pass')`, [f.tenantId, f.projectId, f.taskId, digest]);
+      await owner.query(`UPDATE work.task SET state = 'EXECUTING_EFFECTS', artifact_digest = $2, requires_tier4 = false WHERE id = $1`, [f.taskId, digest]);
+      await expect(withScope(gateway, scope(f), (c) => c.query('SELECT * FROM exec.begin_dispatch($1)', [e?.id]))).rejects.toThrow(/Tier 4/);
+      expect((await owner.query('SELECT sec.effect_tier($1) AS t', ['repo.commit'])).rows[0].t).toBe(3);
+    });
+  });
+
+  describe('stale dispatches become UNKNOWN (VER-P6-007)', () => {
+    it('only the control plane marks a dispatch with no result as UNKNOWN, and only after the threshold', async () => {
+      const f = await seedFixture(owner, 'EXECUTING_EFFECTS');
+      const attempt = randomUUID();
+      await owner.query(`INSERT INTO exec.attempt (id, tenant_id, project_id, task_id, employee_id, spec_version, lease_owner, lease_expires_at, status)
+        VALUES ($1, $2, $3, $4, 'eng-maker-01', 1, 'test', now(), 'SUBMITTED')`, [attempt, f.tenantId, f.projectId, f.taskId]);
+      const id = randomUUID();
+      await owner.query(`INSERT INTO exec.side_effect (id, tenant_id, project_id, task_id, attempt_id, effect_type, target, payload, payload_digest, idempotency_key, status, updated_at)
+        VALUES ($1, $2, $3, $4, $5, 'repo.commit', 't', '{}', 'd', $6, 'DISPATCHED', now() - interval '20 minutes')`, [id, f.tenantId, f.projectId, f.taskId, attempt, `${id}:k`]);
+      await expect(withScope(runtime, scope(f), (c) => c.query("SELECT exec.mark_dispatch_unknown($1, '10 minutes')", [id]))).rejects.toThrow(/permission denied/);
+      await expect(withScope(control, scope(f), (c) => c.query("SELECT exec.mark_dispatch_unknown($1, '30 minutes')", [id]))).rejects.toThrow(/not a stale dispatch/);
+      await withScope(control, scope(f), (c) => c.query("SELECT exec.mark_dispatch_unknown($1, '10 minutes')", [id]));
+      expect((await owner.query('SELECT status FROM exec.side_effect WHERE id = $1', [id])).rows[0].status).toBe('UNKNOWN');
     });
   });
 
@@ -131,15 +233,17 @@ describe.skipIf(!hasDb)('database security', () => {
   describe('event log integrity', () => {
     it('computes the hash chain itself and refuses updates', async () => {
       const stream = randomUUID();
-      await withScope(runtime, scope(a, 'employee', 'eng-maker-01'), async (c) => {
+      await withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId), [a.projectId], async (c) => {
         for (const n of [1, 2, 3]) {
+          // The worker tries to pose as telemetry from someone else; the database forces claim + bound actor.
           await c.query(`INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type, actor_kind, actor_id, source, payload, prev_hash, hash)
-            VALUES ($1, $2, $3, 999, 'StepCompleted', 'employee', 'eng-maker-01', 'claim', $4, 'forged', 'forged')`,
+            VALUES ($1, $2, $3, 999, 'StepCompleted', 'system', 'gateway', 'telemetry', $4, 'forged', 'forged')`,
           [a.tenantId, a.projectId, stream, { step: n }]);
         }
       });
-      const rows = await withScope(control, scope(a), (c) => c.query('SELECT seq, prev_hash FROM exec.events WHERE stream_id = $1 ORDER BY seq', [stream]));
+      const rows = await withScope(control, scope(a), (c) => c.query('SELECT seq, prev_hash, source, actor_id FROM exec.events WHERE stream_id = $1 ORDER BY seq', [stream]));
       expect(rows.rows.map((r) => r.seq)).toEqual([1, 2, 3]);
+      expect(rows.rows.every((r) => r.source === 'claim' && r.actor_id === 'eng-maker-01')).toBe(true);
       expect(rows.rows[0].prev_hash).toBe('0'.repeat(64));
       const ok = await withScope(control, scope(a), (c) => c.query('SELECT exec.verify_stream($1) AS broken', [stream]));
       expect(ok.rows[0].broken).toBeNull();

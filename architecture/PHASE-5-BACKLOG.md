@@ -27,7 +27,7 @@ Maker status only. Nothing here is closed until an independent verifier records 
 | `B5-10` human-only retry | Done | Contract test (FAILED→READY human only) done; retry refused after dispatch: done (`engine.test.ts`) | No |
 | `B5-11` timeouts keep effect states | Done (`SSC-ARC-001` §11.3) | Lease-expiry injection: done (`engine.test.ts`); step-timeout injection: open | No |
 | `B5-12` function hardening | Done (migration 0003) | Done: definer ownership, pinned `search_path`, no PUBLIC `EXECUTE`, result functions refused to other roles | No |
-| `B5-13` per-table grants, trusted records | Done (`SSC-ARC-004` §3.4a) | Done: worker cannot write task state, assurance, ledger, idempotency results | No |
+| `B5-13` per-table grants, trusted records | Done (`SSC-ARC-004` §3.4a) | Done after `VER-P6-004/005`: worker cannot write task state, assurance, ledger, audit, outbox or idempotency results (`security.test.ts`). Was wrongly marked done before migration 0008. | No |
 | `B5-14` `NOT_COMMITTED` → `FAILED` | Done (`SSC-ARC-001` §11.2/§12.2) | Contract test (`RECONCILING→FAILED` human only) done; end-to-end: done (`engine.test.ts`) | No |
 | `B5-15` `RB-13` restore step | Done | Restore drill (Phase 8) | No |
 | `B5-16` `PLANNED` mapping | Done | Table-driven mapping test done (TS + Python parity) | No |

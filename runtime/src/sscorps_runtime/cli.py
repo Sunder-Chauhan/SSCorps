@@ -43,9 +43,9 @@ def _loop(step, label: str, interval: float = 1.0) -> int:
 
 def worker_main() -> int:
     _require_local()
-    employee = sys.argv[1] if len(sys.argv) > 1 else _env("SSCORPS_EMPLOYEE_ID")
-    w = Worker(WorkerConfig(employee, _env("SSCORPS_TENANT_ID"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
-                            os.environ.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788"), _env("SSCORPS_WORKLOAD_KEY")))
+    w = Worker(WorkerConfig(_env("SSCORPS_WORKLOAD_CREDENTIAL"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
+                            os.environ.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788")))
+    employee = w.employee_id
 
     def step() -> bool:
         did = w.run_once() or w.review_once()
@@ -68,7 +68,5 @@ def gateway_main() -> int:
 
 def verifier_main() -> int:
     _require_local()
-    employee = sys.argv[1] if len(sys.argv) > 1 else _env("SSCORPS_EMPLOYEE_ID")
-    v = Verifier(VerifierConfig(employee, _env("SSCORPS_TENANT_ID"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
-                                _env("SSCORPS_WORKLOAD_KEY")))
-    return _loop(lambda: bool(v.run_once()), f"verifier[{employee}]")
+    v = Verifier(VerifierConfig(_env("SSCORPS_WORKLOAD_CREDENTIAL"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787")))
+    return _loop(lambda: bool(v.run_once()), f"verifier[{v.employee_id}]")

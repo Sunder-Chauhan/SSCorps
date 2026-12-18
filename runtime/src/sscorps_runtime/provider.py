@@ -29,8 +29,9 @@ class MockProvider:
     model_id = "mock-standard-1"
 
     def __init__(self, fault: str = "") -> None:
-        # fault: "" | "unavailable" | "hallucinate" (claims cite text the model never produced)
+        # fault: "" | "unavailable" | "reject_first_review" (tests: one review per title asks for changes)
         self.fault = fault
+        self._reviewed: set[str] = set()
 
     def generate(self, purpose: str, payload: dict[str, Any]) -> Completion:
         if self.fault == "unavailable":
@@ -46,7 +47,12 @@ class MockProvider:
                 "I can propose next steps; approvals and hold releases stay with you."
             )
         elif purpose == "review":
-            output = json.dumps({"decision": "pass", "findings": []})
+            title = str(payload.get("title", ""))
+            if self.fault == "reject_first_review" and title not in self._reviewed:
+                self._reviewed.add(title)
+                output = json.dumps({"decision": "changes_requested", "findings": ["Add a rollback note to each step"]})
+            else:
+                output = json.dumps({"decision": "pass", "findings": []})
         else:
             step = str(payload.get("step", ""))
             digest = hashlib.sha256(prompt.encode()).hexdigest()[:12]
