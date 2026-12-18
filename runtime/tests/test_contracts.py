@@ -35,7 +35,7 @@ def _token() -> dict:
     return {
         "token_id": str(uuid.uuid4()), "iss": "control-plane", "aud": ["model-gateway"], "sub": "eng-maker-01",
         "spec_version": 1, "task_id": str(uuid.uuid4()), "attempt_id": str(uuid.uuid4()),
-        "tenant_id": str(uuid.uuid4()), "project_ids": [str(uuid.uuid4())], "department_id": "engineering",
+        "tenant_id": str(uuid.uuid4()), "project_ids": [str(uuid.uuid4())], "purposes": ["step"], "department_id": "engineering",
         "ai_tier": 1, "allowed_tools": [], "allowed_model_classes": ["standard"],
         "budget_reservation_id": str(uuid.uuid4()), "data_classification_ceiling": "internal",
         "residency_policy": "any", "iat": iat, "exp": iat + 900,

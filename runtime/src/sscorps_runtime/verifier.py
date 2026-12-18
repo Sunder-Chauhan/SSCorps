@@ -23,7 +23,7 @@ from .db import Tx, bound, connect, credential_subject
 from .worker import http_json
 
 
-def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stream: str) -> dict[str, Any]:
+def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stream: str, maker: str, cycle: int) -> dict[str, Any]:
     """One claim, one recorded model output (VER-P6-008): the quote is required and must equal the
     output the gateway recorded for this task. Telemetry proves what the model produced, not that the
     produced content is true; content correctness is the senior reviewer's and the office gates' job."""
@@ -34,6 +34,11 @@ def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stre
     e = evidence.get(str(refs[0].get("id")))
     if not e or e["source"] != "telemetry" or e["event_type"] != "ModelCallCompleted" or e["stream_id"] != stream:
         return {**base, "label": "CANNOT_VERIFY", "reason": "no admissible telemetry evidence"}
+    # The evidence must be the maker's own step call for this step in the current rework cycle (VER-P6R-004):
+    # not the reviewer's output, not an earlier cycle, not another step.
+    p = e["payload"]
+    if p.get("purpose") != "step" or p.get("employee_id") != maker or p.get("idempotency_key") != f"{stream}:c{cycle}:step:{claim['step_seq']}":
+        return {**base, "label": "CANNOT_VERIFY", "reason": "evidence is not the maker's call for this step and cycle"}
     quote = claim.get("quote")
     if not isinstance(quote, str) or quote != str(e["payload"].get("output", "")):
         return {**base, "label": "SUSPECTED", "reason": "quoted output differs from the recorded model output"}
@@ -71,7 +76,7 @@ class Verifier:
     def run_once(self) -> str | None:
         with bound(self.con, self.cfg.credential) as tx:
             task = tx.one(
-                """SELECT id::text AS id, project_id::text AS project_id, artifact_digest, maker_id, senior_reviewer_id FROM work.task
+                """SELECT id::text AS id, project_id::text AS project_id, artifact_digest, maker_id, senior_reviewer_id, rework_cycle FROM work.task
                    WHERE state = 'IN_VERIFICATION' AND verifier_id = :v
                      AND NOT EXISTS (SELECT 1 FROM assurance.verification_record r WHERE r.task_id = work.task.id
                                      AND r.artifact_digest = work.task.artifact_digest AND r.verifier_id = :v)
@@ -111,7 +116,7 @@ class Verifier:
                 ids="{" + ",".join(i for i in ids if all(ch in "0123456789abcdef-" for ch in i)) + "}",
             )
             evidence = {r["event_id"]: r for r in rows}
-        per_claim = [judge_claim(c, evidence, task["id"]) for c in claims]
+        per_claim = [judge_claim(c, evidence, task["id"], task["maker_id"], int(task["rework_cycle"])) for c in claims]
         spec = tx.one("SELECT jsonb_array_length(coalesce(spec->'steps', '[]'::jsonb)) AS n FROM work.task WHERE id = cast(:t as uuid)", t=task["id"])
         per_claim += judge_artifact(claims, per_claim, int(spec["n"]) if spec else 0, art["content"] or {})
         intents = tx.rows(

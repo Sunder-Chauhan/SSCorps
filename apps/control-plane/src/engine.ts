@@ -165,6 +165,8 @@ export async function claimTask(pool: Pool, cfg: EngineConfig, worker: { employe
     const claims: CapabilityToken = {
       token_id: randomUUID(), iss: 'control-plane', aud: ['model-gateway', 'tool-gateway', 'db-session'], sub: worker.employeeId,
       spec_version: e.spec_version, task_id: t.id, attempt_id: attemptId, tenant_id: t.tenant_id, project_ids: [t.project_id],
+      // A token allows only the model calls its mode needs (VER-P6R-004).
+      purposes: mode === 'work' ? ['step'] : mode === 'review' ? ['review'] : [],
       department_id: e.department_id, ai_tier: e.ai_tier, allowed_tools: [], allowed_model_classes: ['standard'],
       budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal', residency_policy: 'any', iat, exp: iat + 900,
     };

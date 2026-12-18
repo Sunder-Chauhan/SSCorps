@@ -102,4 +102,4 @@ export function errorRetryPolicy(code: ErrorCode): 'gateway' | 'step' | 'none' {
   return errorCatalogue.codes[code] as 'gateway' | 'step' | 'none';
 }
 
-export { canonicalJson, sha256Digest, signToken, verifyTokenSignature } from './canonical.ts';
+export { canonicalJson, issueWorkloadCredential, sha256Digest, signToken, verifyTokenSignature, type WorkloadClaims } from './canonical.ts';

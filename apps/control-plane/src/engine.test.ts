@@ -8,7 +8,7 @@ import { createPool, withScope, type Pool } from '@sscorps/db';
 import { seedTenant } from '@sscorps/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
-  claimTask, pauseTask, placeHold, releaseHold, resolveSideEffect, resumeTask, retryTask, setEmergencyStop,
+  claimTask, decideApproval, pauseTask, placeHold, releaseHold, resolveSideEffect, resumeTask, retryTask, setEmergencyStop, settleEffects,
 } from './engine.ts';
 import type { Principal } from './pdp.ts';
 
@@ -172,6 +172,50 @@ describe.skipIf(!hasDb)('task engine guarantees', () => {
     await expect(retryTask(control, CEO, tenantId, id)).rejects.toThrow(/dispatched/);
     await expect(retryTask(control, AI_CEO, tenantId, await task('FAILED'))).rejects.toThrow(/DENIED/);
     expect(await retryTask(control, ADMIN, tenantId, await task('FAILED'))).toBe('READY');
+  });
+
+  it('VER-P6-010: a request whose artifact changed is superseded, and the supersede is committed', async () => {
+    const id = await task('AWAITING_HUMAN');
+    await owner.query("UPDATE work.task SET artifact_digest = 'sha256:new' WHERE id = $1", [id]);
+    const r = await owner.query<{ id: string }>(`INSERT INTO assurance.approval_request (tenant_id, project_id, task_id, kind, subject_digest, tier, summary, requested_by)
+      VALUES ($1, $2, $3, 'human_approval', 'sha256:old', 4, 'engine test', 'system') RETURNING id`, [tenantId, projectId, id]);
+    const req = r.rows[0]?.id ?? '';
+    await expect(decideApproval(control, CEO, tenantId, { requestId: req, decision: 'approved' })).rejects.toThrow(/superseded/);
+    expect((await owner.query('SELECT status FROM assurance.approval_request WHERE id = $1', [req])).rows[0]?.status).toBe('superseded');
+    expect(await stateOf(id)).toBe('AWAITING_HUMAN');
+  });
+
+  it('VER-P6-007: a dispatch with no recorded result becomes UNKNOWN and its task moves to RECONCILING', async () => {
+    const id = await task('EXECUTING_EFFECTS', { effectsDispatched: true });
+    const fx = await effect(id, await attempt(id, false), 'DISPATCHED');
+    await owner.query("UPDATE exec.side_effect SET updated_at = now() - interval '20 minutes' WHERE id = $1", [fx]);
+    await settleEffects(control, tenantId, '10 minutes');
+    expect((await owner.query('SELECT status FROM exec.side_effect WHERE id = $1', [fx])).rows[0]?.status).toBe('UNKNOWN');
+    expect(await stateOf(id)).toBe('RECONCILING');
+  });
+
+  it('VER-P6-013: an emergency stop applies to its own tenant only', async () => {
+    const other = await seedTenant(owner);
+    const otherDirective = randomUUID();
+    await owner.query(`INSERT INTO work.directive (id, tenant_id, project_id, objective, budget_ceiling, created_by, status)
+      VALUES ($1, $2, $3, 'other tenant', 1, 'human:ceo', 'active')`, [otherDirective, other.tenantId, other.projectId]);
+    const otherTask = randomUUID();
+    await owner.query(`INSERT INTO work.task (id, tenant_id, project_id, directive_id, department_id, title, state, maker_id, senior_reviewer_id, verifier_id)
+      VALUES ($1, $2, $3, $4, 'engineering', 'Other tenant task', 'READY', 'eng-maker-01', 'eng-reviewer-01', 'cqo-verifier-01')`,
+    [otherTask, other.tenantId, other.projectId, otherDirective]);
+    const mine = await task('READY', { maker: 'mkt-maker-01' });
+    await owner.query("UPDATE work.task SET department_id = 'marketing', senior_reviewer_id = 'mkt-reviewer-01' WHERE id = $1", [mine]);
+    const claimMine = () => claimTask(control, ENGINE, { employeeId: 'mkt-maker-01', tenantId, workerId: 'w' }, 'work');
+    await setEmergencyStop(control, CEO, tenantId, { scope: 'global', stopped: true, reason: 'tenant isolation test' });
+    try {
+      expect(await claimMine()).toBeNull(); // stopped here
+      const claim = await claimTask(control, ENGINE, { employeeId: 'eng-maker-01', tenantId: other.tenantId, workerId: 'w' }, 'work');
+      expect(claim?.task.id).toBe(otherTask); // but not in the other tenant
+    } finally {
+      await setEmergencyStop(control, CEO, tenantId, { scope: 'global', stopped: false, reason: 'test done' });
+    }
+    expect(await stateOf(mine)).toBe('PAUSED'); // the stop paused this tenant's ready work …
+    expect(await stateOf(otherTask)).toBe('RUNNING'); // … and left the other tenant's alone
   });
 
   it('B5-06: AI cannot resume a human or emergency-stop pause; only the human CEO lifts a global stop', async () => {

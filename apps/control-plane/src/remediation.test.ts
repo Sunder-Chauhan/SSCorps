@@ -2,6 +2,7 @@
 // fabricated claims (VER-P6-008), workload credentials (VER-P6-002) and the AI-never-approves rule
 // with a real workload credential (VER-P6-014). Mock provider fault: the first review of each task
 // title asks for changes.
+import { randomUUID } from 'node:crypto';
 import { signToken } from '@sscorps/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startHarness, type Harness } from './testing/harness.ts';
@@ -89,5 +90,62 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     expect(await task(1)).toMatchObject({ state: 'READY', rework_cycle: 2 });
     const fx = await h.owner.query(`SELECT 1 FROM exec.side_effect WHERE task_id = $1 AND status <> 'INTENT_RECORDED'`, [t1.id]);
     expect(fx.rowCount).toBe(0);
+  });
+
+  it('VER-P6-006/P6R-008: after a failed verification, honest rework passes verification', async () => {
+    const t1 = await task(1);
+    expect((await h.py('worker', t1.maker_id, 'work')).out.task).toBe(t1.id);
+    expect((await h.py('worker', t1.senior_reviewer_id, 'review')).out.task).toBe(t1.id);
+    expect((await h.py('verifier', t1.verifier_id)).out.task).toBe(t1.id);
+    const v = await h.owner.query<{ overall: string }>('SELECT overall FROM assurance.verification_record WHERE task_id = $1 ORDER BY created_at DESC LIMIT 1', [t1.id]);
+    expect(v.rows[0]?.overall).toBe('pass');
+    expect((await task(1)).state).not.toBe('READY'); // it moved on to its CQO clearance
+  });
+
+  it('VER-P6R-002: each AI process receives only its own settings', async () => {
+    const worker = await h.py('worker', 'eng-maker-01', 'env-names');
+    expect(worker.out.names).toEqual(['SSCORPS_CONTROL_URL', 'SSCORPS_ENV', 'SSCORPS_GATEWAY_URL', 'SSCORPS_RUNTIME_DATABASE_URL', 'SSCORPS_WORKLOAD_CREDENTIAL']);
+    const verifier = await h.py('verifier', 'cqo-verifier-01', 'env-names');
+    expect(verifier.out.names).toEqual(['SSCORPS_CONTROL_URL', 'SSCORPS_ENV', 'SSCORPS_VERIFIER_DATABASE_URL', 'SSCORPS_WORKLOAD_CREDENTIAL']);
+  });
+
+  it('VER-P6-005/012, P6R-004/007: the gateway checks purpose, stops, holds and the lease before any replay, and calls the provider once per key', async () => {
+    const directive = randomUUID(); const id = randomUUID();
+    await h.owner.query(`INSERT INTO work.directive (id, tenant_id, project_id, objective, budget_ceiling, created_by, status)
+      VALUES ($1, $2, $3, 'gateway checks', 1, 'human:ceo', 'active')`, [directive, h.tenantId, h.projectId]);
+    await h.owner.query(`INSERT INTO work.task (id, tenant_id, project_id, directive_id, department_id, title, state, maker_id, senior_reviewer_id, verifier_id, spec)
+      VALUES ($1, $2, $3, $4, 'marketing', 'Gateway checks', 'READY', 'mkt-maker-01', 'mkt-reviewer-01', 'cqo-verifier-02', '{"steps":["s"],"effects":[]}')`,
+    [id, h.tenantId, h.projectId, directive]);
+    const claim = await h.call('POST', '/v1/work/claim', h.credential('mkt-maker-01', 'worker'), { mode: 'work', worker_id: 'gw' });
+    expect((claim.body.task as { id: string }).id).toBe(id);
+    const token = String(claim.body.token);
+    const gen = async (purpose: string, key: string) => {
+      const r = await fetch(`${h.gatewayUrl}/v1/generate`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ purpose, input: { title: 'Gateway checks', step: key }, idempotency_key: `${id}:${key}` }) });
+      return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+    };
+    expect((await gen('review', 'gw-review')).status).toBe(403); // a work token does not allow review calls
+    const first = await gen('step', 'gw-1');
+    expect(first.status).toBe(200);
+    expect((await gen('step', 'gw-1')).body.event_id).toBe(first.body.event_id); // replay
+    // A hold on the task is checked before the replay.
+    const ciso = h.session('human:ciso', ['ciso'], true);
+    const hold = await h.call('POST', '/v1/holds', ciso, { hold_type: 'security', office: 'CISO', subject_type: 'task', subject_id: id, project_id: h.projectId, reason: 'gw' });
+    expect(hold.status, JSON.stringify(hold.body)).toBe(201);
+    expect((await gen('step', 'gw-1')).status).toBe(423);
+    expect((await h.call('POST', `/v1/holds/${String(hold.body.hold_id)}/release`, ciso, {})).status).toBe(200);
+    // Two concurrent requests with one new key reach the provider once.
+    const pair = await Promise.all([gen('step', 'gw-2'), gen('step', 'gw-2')]);
+    expect(pair.map((r) => r.status).sort()).toEqual(pair.some((r) => r.status === 409) ? [200, 409] : [200, 200]);
+    const calls = await h.owner.query(`SELECT 1 FROM exec.events WHERE stream_id = $1 AND event_type = 'ModelCallCompleted' AND payload->>'idempotency_key' = $2`, [id, `${id}:gw-2`]);
+    expect(calls.rowCount).toBe(1);
+    // A lost lease ends model access.
+    await h.owner.query("UPDATE exec.attempt SET lease_expires_at = now() - interval '1 second' WHERE task_id = $1", [id]);
+    expect((await gen('step', 'gw-3')).status).toBe(409);
+    // So is a project stop (which also pauses the task, so it goes last).
+    const ceo = h.session('human:ceo', ['human_ceo'], true);
+    expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, reason: 'gateway test' })).status).toBe(200);
+    expect((await gen('step', 'gw-1')).status).toBe(423);
+    expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, stopped: false, reason: 'done' })).status).toBe(200);
   });
 });

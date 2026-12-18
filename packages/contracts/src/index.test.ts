@@ -25,7 +25,7 @@ const baseToken = () => {
   const iat = Math.floor(Date.now() / 1000);
   return {
     token_id: randomUUID(), iss: 'control-plane', aud: ['model-gateway'], sub: 'eng-maker-01', spec_version: 1,
-    task_id: randomUUID(), attempt_id: randomUUID(), tenant_id: randomUUID(), project_ids: [randomUUID()],
+    task_id: randomUUID(), attempt_id: randomUUID(), tenant_id: randomUUID(), project_ids: [randomUUID()], purposes: ["step"],
     department_id: 'engineering', ai_tier: 1, allowed_tools: [], allowed_model_classes: ['standard'],
     budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal', residency_policy: 'any', iat, exp: iat + 900,
   };

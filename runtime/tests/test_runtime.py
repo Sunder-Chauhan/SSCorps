@@ -19,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[2]
 KEY = "unit-test-key-0123456789abcdef0123456789"
 
 
-def _event(output: str, stream: str = "s1", source: str = "telemetry") -> dict:
-    return {"event_id": "e1", "stream_id": stream, "event_type": "ModelCallCompleted", "source": source, "payload": {"output": output}}
+def _event(output: str, stream: str = "s1", source: str = "telemetry", **payload: object) -> dict:
+    p = {"output": output, "purpose": "step", "employee_id": "maker", "idempotency_key": f"{stream}:c0:step:0", **payload}
+    return {"event_id": "e1", "stream_id": stream, "event_type": "ModelCallCompleted", "source": source, "payload": p}
 
 
 def test_verifier_labels_claims_against_telemetry_only() -> None:
@@ -28,17 +29,20 @@ def test_verifier_labels_claims_against_telemetry_only() -> None:
     ev = {"e1": _event(out)}
     ref = [{"kind": "event", "id": "e1"}]
     claim = {"claim": "c", "step_seq": 0, "quote": out, "evidence_refs": ref}
-    assert judge_claim(claim, ev, "s1")["label"] == "CONFIRMED"
+    assert judge_claim(claim, ev, "s1", "maker", 0)["label"] == "CONFIRMED"
     # VER-P6-008: a partial quote, an embellished quote or a missing quote is not support.
-    assert judge_claim({**claim, "quote": "write tests"}, ev, "s1")["label"] == "SUSPECTED"
-    assert judge_claim({**claim, "quote": out + " Deployed to production."}, ev, "s1")["label"] == "SUSPECTED"
-    assert judge_claim({k: v for k, v in claim.items() if k != "quote"}, ev, "s1")["label"] == "SUSPECTED"
-    assert judge_claim({**claim, "evidence_refs": []}, ev, "s1")["label"] == "CANNOT_VERIFY"
-    assert judge_claim({**claim, "evidence_refs": ref + ref}, ev, "s1")["label"] == "CANNOT_VERIFY"
-    assert judge_claim({k: v for k, v in claim.items() if k != "step_seq"}, ev, "s1")["label"] == "CANNOT_VERIFY"
+    assert judge_claim({**claim, "quote": "write tests"}, ev, "s1", "maker", 0)["label"] == "SUSPECTED"
+    assert judge_claim({**claim, "quote": out + " Deployed to production."}, ev, "s1", "maker", 0)["label"] == "SUSPECTED"
+    assert judge_claim({k: v for k, v in claim.items() if k != "quote"}, ev, "s1", "maker", 0)["label"] == "SUSPECTED"
+    assert judge_claim({**claim, "evidence_refs": []}, ev, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
+    assert judge_claim({**claim, "evidence_refs": ref + ref}, ev, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
+    assert judge_claim({k: v for k, v in claim.items() if k != "step_seq"}, ev, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
     # Evidence from another task's stream, or an AI's own claim event, is not admissible.
-    assert judge_claim(claim, ev, "other")["label"] == "CANNOT_VERIFY"
-    assert judge_claim(claim, {"e1": _event(out, source="claim")}, "s1")["label"] == "CANNOT_VERIFY"
+    assert judge_claim(claim, ev, "other", "maker", 0)["label"] == "CANNOT_VERIFY"
+    assert judge_claim(claim, {"e1": _event(out, source="claim")}, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
+    # VER-P6R-004: the reviewer's call, an earlier cycle, another step or another employee is not evidence.
+    for wrong in ({"purpose": "review"}, {"idempotency_key": "s1:c1:step:0"}, {"idempotency_key": "s1:c0:step:1"}, {"employee_id": "reviewer"}):
+        assert judge_claim(claim, {"e1": _event(out, **wrong)}, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
 
 
 def test_verifier_checks_the_whole_artifact() -> None:
@@ -69,7 +73,8 @@ def test_canonical_json_matches_typescript() -> None:
 def test_capability_token_checks() -> None:
     now = int(time.time())
     good = {"token_id": "t", "iss": "control-plane", "aud": ["model-gateway"], "sub": "eng-maker-01", "spec_version": 1, "task_id": "x",
-            "attempt_id": "y", "tenant_id": "z", "project_ids": ["p"], "department_id": "engineering", "ai_tier": 2, "allowed_tools": [],
+            "attempt_id": "y", "tenant_id": "z", "project_ids": ["p"], "purposes": ["step"],
+            "department_id": "engineering", "ai_tier": 2, "allowed_tools": [],
             "allowed_model_classes": ["mock"], "budget_reservation_id": "r", "data_classification_ceiling": "internal",
             "residency_policy": "local", "iat": now, "exp": now + 300}
     assert check_token(sign_token(good, KEY), KEY, "model-gateway")["exp"] == now + 300

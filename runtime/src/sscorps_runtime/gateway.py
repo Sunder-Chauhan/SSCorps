@@ -89,6 +89,8 @@ class Gateway:
         key = str(body.get("idempotency_key", ""))
         if not 8 <= len(key) <= 200:
             raise GatewayError(400, "INVALID_REQUEST", "idempotency_key")
+        if purpose not in claims["purposes"]:  # a token allows only the calls its claim mode needs (VER-P6R-004)
+            raise GatewayError(403, "DENIED", f"token does not allow purpose {purpose}")
         project = claims["project_ids"][0]
         scope = Scope(self.cfg.tenant_id, "system", "gateway", (project,))
         replay_scope = f"model:{claims['task_id']}"  # a replay is bound to the token's task (VER-P6-005)
@@ -97,11 +99,22 @@ class Gateway:
             self._refuse_if_stopped(tx, claims["sub"], project)
             if purpose in ("step", "review"):
                 self._require_active_attempt(tx, claims)
-            replay = tx.one(
-                "SELECT result FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
-                t=self.cfg.tenant_id, s=replay_scope, k=key,
+            else:
+                self._refuse_if_project_held(tx, project)
+            # Claim the key before the provider call, so two concurrent requests never both call it (VER-P6R-007).
+            claimed = tx.one(
+                """INSERT INTO exec.idempotency_key (tenant_id, project_id, scope, key, result_digest, result)
+                   VALUES (cast(:t as uuid), cast(:p as uuid), :s, :k, 'pending', '{"pending": true}')
+                   ON CONFLICT (tenant_id, scope, key) DO NOTHING RETURNING key""",
+                t=self.cfg.tenant_id, p=project, s=replay_scope, k=key,
             )
-            if replay:
+            if claimed is None:
+                replay = tx.one(
+                    "SELECT result FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
+                    t=self.cfg.tenant_id, s=replay_scope, k=key,
+                )
+                if replay is None or replay["result"].get("pending"):
+                    raise GatewayError(409, "IN_PROGRESS", "the same request is already being processed")
                 return dict(replay["result"])
             # Atomic reservation of the maximum cost; trued up after the call.
             reserved = tx.one(
@@ -110,6 +123,8 @@ class Gateway:
                 r=str(RESERVATION), p=project,
             )
             if reserved is None:
+                tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
+                       t=self.cfg.tenant_id, s=replay_scope, k=key)
                 raise GatewayError(402, "BUDGET_EXCEEDED", "project budget exhausted")
         started = time.monotonic()
         try:
@@ -118,6 +133,8 @@ class Gateway:
             with self.lock, scoped(self.con, scope) as tx:
                 tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
                        r=str(RESERVATION), p=project)
+                tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
+                       t=self.cfg.tenant_id, s=replay_scope, k=key)
             raise GatewayError(503, "PROVIDER_UNAVAILABLE", str(e)) from e
         latency = int((time.monotonic() - started) * 1000)
         cost = COST_PER_TOKEN * (out.input_tokens + out.output_tokens)
@@ -137,7 +154,7 @@ class Gateway:
                 "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
                 "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,
                 "output_digest": output_digest, "output": out.output[:20000], "employee_id": claims["sub"],
-                "attempt_id": claims["attempt_id"],
+                "attempt_id": claims["attempt_id"], "idempotency_key": key,
             }
             ev = tx.one(
                 """INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type, actor_kind, actor_id, source, payload, prev_hash, hash)
@@ -147,9 +164,9 @@ class Gateway:
             )
             result = {"output": out.output, "event_id": ev["id"] if ev else "", "output_digest": output_digest}
             tx.run(
-                """INSERT INTO exec.idempotency_key (tenant_id, project_id, scope, key, result_digest, result)
-                   VALUES (cast(:t as uuid), cast(:p as uuid), :s, :k, :d, cast(:r as jsonb))""",
-                t=self.cfg.tenant_id, p=project, s=replay_scope, k=key, d=output_digest, r=json.dumps(result),
+                """UPDATE exec.idempotency_key SET result_digest = :d, result = cast(:r as jsonb)
+                   WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k""",
+                t=self.cfg.tenant_id, s=replay_scope, k=key, d=output_digest, r=json.dumps(result),
             )
         return result
 
@@ -162,6 +179,13 @@ class Gateway:
         )
         if stop:
             raise GatewayError(423, "STOPPED", f"emergency stop ({stop['scope']})")
+
+    @staticmethod
+    def _refuse_if_project_held(tx: Tx, project: str) -> None:
+        held = tx.one("""SELECT 1 AS x FROM assurance.hold WHERE released_at IS NULL AND subject_type = 'project'
+                         AND subject_id = cast(:p as uuid) LIMIT 1""", p=project)
+        if held:
+            raise GatewayError(423, "HELD", "project is on hold")
 
     @staticmethod
     def _require_active_attempt(tx: Tx, claims: dict[str, Any]) -> None:

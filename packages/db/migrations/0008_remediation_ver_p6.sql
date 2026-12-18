@@ -210,6 +210,12 @@ REVOKE ALL ON FUNCTION exec.mark_dispatch_unknown(uuid, interval) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION exec.mark_dispatch_unknown(uuid, interval) TO sscorps_control;
 
 -- ---------------------------------------------------------------- VER-P6-013 tenant-scoped emergency stops
+-- VER-P6R-005: never lift an active stop by migrating. Stops cannot be assigned to a tenant safely.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM org.runtime_control WHERE stopped) THEN
+    RAISE EXCEPTION 'active emergency stops exist; lift or record them before migrating (fail closed)';
+  END IF;
+END $$;
 DELETE FROM org.runtime_control;
 ALTER TABLE org.runtime_control ADD COLUMN tenant_id uuid NOT NULL;
 ALTER TABLE org.runtime_control DROP CONSTRAINT runtime_control_pkey;

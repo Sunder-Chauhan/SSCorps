@@ -46,6 +46,7 @@ export interface CapabilityToken {
   attempt_id: string;
   tenant_id: string;
   project_ids: string[];
+  purposes: ("plan" | "step" | "review" | "chat")[];
   department_id: string;
   ai_tier: number;
   allowed_tools: string[];

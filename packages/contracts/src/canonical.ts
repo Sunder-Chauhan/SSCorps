@@ -34,3 +34,18 @@ export function verifyTokenSignature(token: string, key: string): unknown {
     return undefined;
   }
 }
+
+/** A workload credential names ONE AI employee in ONE role for ONE tenant (VER-P6-002/003). */
+export interface WorkloadClaims { sub: string; kind: 'workload'; role: 'worker' | 'verifier'; tenant_id: string; project_ids: string[]; exp: number }
+
+/**
+ * Mint a workload credential. Only the control-plane side (the API and the local supervisor that
+ * starts processes) holds the key; each worker or verifier process receives only its own
+ * credential. The database verifies the same credential to bind tenant and actor (sec.bind_workload).
+ */
+export function issueWorkloadCredential(key: string, employeeId: string, role: WorkloadClaims['role'], tenantId: string, projectIds: string[],
+  ttlSeconds = 8 * 3600): string {
+  if (!projectIds.length) throw new Error('a workload credential names at least one project (VER-P6R-003)');
+  const claims: WorkloadClaims = { sub: employeeId, kind: 'workload', role, tenant_id: tenantId, project_ids: projectIds, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
+  return signToken(claims, key);
+}

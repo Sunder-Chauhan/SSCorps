@@ -6,10 +6,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LocalIdentityAdapter, type HumanRole } from '@sscorps/adapters';
+import { childEnv, LocalIdentityAdapter, type HumanRole } from '@sscorps/adapters';
 import { createPool, type Pool } from '@sscorps/db';
 import { installBindingKey, seedTenant, TEST_WORKLOAD_KEY } from '@sscorps/db/testing';
-import { buildApi, issueWorkloadCredential } from '../api.ts';
+import { issueWorkloadCredential } from '@sscorps/contracts';
+import { buildApi } from '../api.ts';
 import { GatewayModelClient } from '../orchestrator.ts';
 
 const KEYS = {
@@ -20,7 +21,7 @@ const KEYS = {
 const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 
 export interface Harness {
-  owner: Pool; control: Pool; tenantId: string; projectId: string; base: string; sandbox: string;
+  owner: Pool; control: Pool; tenantId: string; projectId: string; base: string; gatewayUrl: string; sandbox: string;
   session(id: string, roles: HumanRole[], stepUp?: boolean): string;
   call(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }>;
   /** Gateway-free one-shot action as one employee. The child gets only that employee's credential,
@@ -56,13 +57,12 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
   const server: Server = createServer((req, res) => void api.handle(req, res));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  // No child inherits a signing key from the parent environment.
-  const inherited = Object.fromEntries(Object.entries(process.env).filter(([k]) => !(k in KEYS)));
-  const common = { ...inherited, SSCORPS_ENV: 'test', SSCORPS_CONTROL_URL: base, SSCORPS_GATEWAY_URL: gatewayUrl };
-  // The gateway is the trusted egress zone: it verifies capability tokens, so it holds the token key.
-  const env = { ...common, SSCORPS_TOKEN_KEY: KEYS.SSCORPS_TOKEN_KEY, SSCORPS_TENANT_ID: tenantId,
-    SSCORPS_SANDBOX_DIR: sandbox, SSCORPS_CONNECTOR_FAULT: opts.connectorFault ?? '', SSCORPS_MOCK_FAULT: opts.providerFault ?? '' };
-  const credential = (employee: string, role: 'worker' | 'verifier') => issueWorkloadCredential(KEYS.SSCORPS_WORKLOAD_KEY, employee, role, tenantId, 600);
+  // Each child gets only its trust zone's allow-listed environment (VER-P6R-002): no owner URL, no other
+  // role's database URL, and no signing key except the gateway's token key.
+  const all = { ...process.env, SSCORPS_ENV: 'test', SSCORPS_CONTROL_URL: base, SSCORPS_GATEWAY_URL: gatewayUrl };
+  const env = childEnv('gateway', all, { SSCORPS_TOKEN_KEY: KEYS.SSCORPS_TOKEN_KEY, SSCORPS_TENANT_ID: tenantId,
+    SSCORPS_SANDBOX_DIR: sandbox, SSCORPS_CONNECTOR_FAULT: opts.connectorFault ?? '', SSCORPS_MOCK_FAULT: opts.providerFault ?? '' });
+  const credential = (employee: string, role: 'worker' | 'verifier') => issueWorkloadCredential(KEYS.SSCORPS_WORKLOAD_KEY, employee, role, tenantId, [projectId], 600);
   const gateway: ChildProcess = spawn('uv', ['run', '--project', 'runtime', 'python', '-m', 'sscorps_runtime.drive', 'gateway', String(gwPort)],
     { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise<void>((resolve, reject) => {
@@ -71,7 +71,7 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
     gateway.on('exit', (c) => reject(new Error(`gateway exited ${c}`)));
   });
   return {
-    owner, control, tenantId, projectId, base, sandbox,
+    owner, control, tenantId, projectId, base, gatewayUrl, sandbox,
     session: (id, roles, stepUp = false) => identity.issue(id, roles, { stepUp }),
     async call(method, path, token, body) {
       const res = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -81,8 +81,8 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
     credential,
     py(role, employee, ...args) {
       return new Promise((resolve) => {
-        const childEnv = { ...common, SSCORPS_WORKLOAD_CREDENTIAL: credential(employee, role) };
-        const child = spawn('uv', ['run', '--project', 'runtime', 'python', '-m', 'sscorps_runtime.drive', role, ...args], { cwd: ROOT, env: childEnv });
+        const own = childEnv(role, all, { SSCORPS_WORKLOAD_CREDENTIAL: credential(employee, role) });
+        const child = spawn('uv', ['run', '--project', 'runtime', 'python', '-m', 'sscorps_runtime.drive', role, ...args], { cwd: ROOT, env: own });
         let stdout = ''; let stderr = '';
         child.stdout.on('data', (d: Buffer) => { stdout += d.toString(); });
         child.stderr.on('data', (d: Buffer) => { stderr += d.toString(); });

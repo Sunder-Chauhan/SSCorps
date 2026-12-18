@@ -74,7 +74,7 @@ describe.skipIf(!hasDb)('database security', () => {
         c.query(`UPDATE work.task SET state = 'COMPLETED' WHERE id = $1`, [a.taskId]))).rejects.toThrow(/permission denied/);
     });
     it('the worker cannot write idempotency results, outbox rows or audit rows at all (VER-P6-004/005)', async () => {
-      const cred = testCredential('eng-maker-01', 'worker', a.tenantId);
+      const cred = testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId]);
       for (const sql of [
         `INSERT INTO exec.outbox (tenant_id, project_id, topic, payload) VALUES ($1, $2, 't', '{}')`,
         `INSERT INTO exec.idempotency_key (tenant_id, project_id, scope, key, result_digest, result) VALUES ($1, $2, 'model:x', 'key-12345', 'd', '{}')`,
@@ -83,7 +83,7 @@ describe.skipIf(!hasDb)('database security', () => {
       ]) {
         await expect(withWorkload(runtime, cred, [a.projectId], (c) => c.query(sql, [a.tenantId, a.projectId]))).rejects.toThrow(/permission denied/);
       }
-      await expect(withWorkload(verifier, testCredential('cqo-verifier-01', 'verifier', a.tenantId), [a.projectId], (c) => c.query(
+      await expect(withWorkload(verifier, testCredential('cqo-verifier-01', 'verifier', a.tenantId, [a.projectId]), [a.projectId], (c) => c.query(
         `INSERT INTO audit.audit_event (tenant_id, project_id, actor_kind, actor_id, action, subject_type, subject_id, decision)
          VALUES ($1, $2, 'human', 'human:ceo', 'ApproveTier4', 'task', 'x', 'approved')`, [a.tenantId, a.projectId]))).rejects.toThrow(/permission denied/);
     });
@@ -95,18 +95,18 @@ describe.skipIf(!hasDb)('database security', () => {
       expect(r.rowCount).toBe(0);
     });
     it('a bound worker sees its tenant, and the tenant comes from the credential, not from settings', async () => {
-      const r = await withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId), [a.projectId], async (c) => {
+      const r = await withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId]), [a.projectId], async (c) => {
         await c.query("SELECT set_config('app.tenant_id', $1, true)", [b.tenantId]);
         return c.query('SELECT sec.tenant_id()::text AS t, sec.actor_id() AS e, (SELECT count(*) FROM work.task WHERE id = $1)::int AS n', [a.taskId]);
       });
       expect(r.rows[0]).toEqual({ t: a.tenantId, e: 'eng-maker-01', n: 1 });
     });
     it('rejects forged, expired, wrong-role and wrong-key credentials', async () => {
-      const good = testCredential('eng-maker-01', 'worker', a.tenantId);
+      const good = testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId]);
       const [body] = good.split('.');
       const forged = `${Buffer.from(Buffer.from(body ?? '', 'base64url').toString().replace('eng-maker-01', 'eng-reviewer-01')).toString('base64url')}.${good.split('.')[1]}`;
-      for (const cred of [forged, testCredential('eng-maker-01', 'worker', a.tenantId, TEST_WORKLOAD_KEY, 1000),
-        testCredential('eng-maker-01', 'verifier', a.tenantId), testCredential('eng-maker-01', 'worker', a.tenantId, 'another-key-0123456789abcdef0123456')]) {
+      for (const cred of [forged, testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId], TEST_WORKLOAD_KEY, 1000),
+        testCredential('eng-maker-01', 'verifier', a.tenantId, [a.projectId]), testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId], 'another-key-0123456789abcdef0123456')]) {
         await expect(withWorkload(runtime, cred, [a.projectId], (c) => c.query('SELECT 1'))).rejects.toThrow(/AUTH_FAILED/);
       }
     });
@@ -114,7 +114,7 @@ describe.skipIf(!hasDb)('database security', () => {
       const c = await runtime.connect();
       try {
         await c.query('BEGIN');
-        await c.query('SELECT sec.bind_workload($1)', [testCredential('eng-maker-01', 'worker', a.tenantId)]);
+        await c.query('SELECT sec.bind_workload($1)', [testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId])]);
         await c.query('COMMIT');
         const r = await c.query('SELECT sec.tenant_id() AS t');
         expect(r.rows[0].t).toBeNull();
@@ -137,6 +137,65 @@ describe.skipIf(!hasDb)('database security', () => {
     });
   });
 
+  describe('bound sessions act only as themselves, in their own projects (VER-P6R-001/003/006)', () => {
+    const verdict = (f: Fixture, verifierId: string) => `INSERT INTO assurance.verification_record (tenant_id, project_id, task_id, artifact_digest, verifier_id, per_claim, overall)
+      VALUES ('${f.tenantId}', '${f.projectId}', '${f.taskId}', 'sha256:d', '${verifierId}', '[]', 'pass')`;
+    it('a verifier records only its own verdict, on its assigned task, while it is in verification', async () => {
+      const f = await seedFixture(owner, 'READY');
+      const cred = testCredential('cqo-verifier-01', 'verifier', f.tenantId, [f.projectId]);
+      await expect(withWorkload(verifier, cred, [f.projectId], (c) => c.query(verdict(f, 'cqo-verifier-01')))).rejects.toThrow(/own verdict/);
+      await owner.query(`UPDATE work.task SET state = 'IN_VERIFICATION', artifact_digest = 'sha256:d' WHERE id = $1`, [f.taskId]);
+      await expect(withWorkload(verifier, cred, [f.projectId], (c) => c.query(verdict(f, 'ai-ceo')))).rejects.toThrow(/own verdict/);
+      await expect(withWorkload(verifier, testCredential('cqo-verifier-02', 'verifier', f.tenantId, [f.projectId]), [f.projectId],
+        (c) => c.query(verdict(f, 'cqo-verifier-02')))).rejects.toThrow(/own verdict/); // not the assigned verifier
+      await withWorkload(verifier, cred, [f.projectId], (c) => c.query(verdict(f, 'cqo-verifier-01')));
+    });
+    it('a worker cannot checkpoint into another employee\'s task or attempt', async () => {
+      const f = await seedFixture(owner, 'RUNNING');
+      const attempt = randomUUID();
+      await owner.query(`INSERT INTO exec.attempt (id, tenant_id, project_id, task_id, employee_id, spec_version, lease_owner, lease_expires_at, status)
+        VALUES ($1, $2, $3, $4, 'eng-maker-01', 1, 'test', now() + interval '1 minute', 'ACTIVE')`, [attempt, f.tenantId, f.projectId, f.taskId]);
+      const cp = `INSERT INTO exec.checkpoint (tenant_id, project_id, task_id, attempt_id, step_seq, state_json, state_schema_version, sha256)
+        VALUES ('${f.tenantId}', '${f.projectId}', '${f.taskId}', '${attempt}', 0, '{}', 'x', '${'a'.repeat(64)}')`;
+      await expect(withWorkload(runtime, testCredential('mkt-maker-01', 'worker', f.tenantId, [f.projectId]), [f.projectId], (c) => c.query(cp)))
+        .rejects.toThrow(/own active lease/);
+      await withWorkload(runtime, testCredential('eng-maker-01', 'worker', f.tenantId, [f.projectId]), [f.projectId], (c) => c.query(cp));
+    });
+    it('a worker writes and deletes only its own memory', async () => {
+      const f = await seedFixture(owner);
+      await owner.query(`INSERT INTO knowledge.runtime_memory (tenant_id, project_id, employee_id, content, embedding)
+        VALUES ($1, $2, 'mkt-maker-01', 'theirs', array_fill(0.1, ARRAY[64])::public.vector)`, [f.tenantId, f.projectId]);
+      const cred = testCredential('eng-maker-01', 'worker', f.tenantId, [f.projectId]);
+      await expect(withWorkload(runtime, cred, [f.projectId], (c) => c.query(`INSERT INTO knowledge.runtime_memory (tenant_id, project_id, employee_id, content, embedding)
+        VALUES ($1, $2, 'mkt-maker-01', 'forged', array_fill(0.1, ARRAY[64])::public.vector)`, [f.tenantId, f.projectId]))).rejects.toThrow(/own memory/);
+      await expect(withWorkload(runtime, cred, [f.projectId], (c) => c.query(`DELETE FROM knowledge.runtime_memory WHERE employee_id = 'mkt-maker-01'`)))
+        .rejects.toThrow(/own memory/);
+    });
+    it('the project scope comes from the credential; settings cannot widen it', async () => {
+      const other = randomUUID();
+      await owner.query(`INSERT INTO work.project (id, tenant_id, name) VALUES ($1, $2, 'Other')`, [other, a.tenantId]);
+      const cred = testCredential('eng-maker-01', 'worker', a.tenantId, [other]);
+      const seen = await withWorkload(runtime, cred, [], async (c) => {
+        await c.query("SELECT set_config('app.project_ids', '', true)");
+        return c.query('SELECT 1 FROM work.task WHERE id = $1', [a.taskId]);
+      });
+      expect(seen.rowCount).toBe(0); // a.taskId is in a.projectId, not in the credential's project
+      await expect(withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId, [b.projectId]), [], (c) => c.query('SELECT 1')))
+        .rejects.toThrow(/outside its tenant/);
+      await expect(withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId, []), [], (c) => c.query('SELECT 1'))).rejects.toThrow(/AUTH_FAILED/);
+    });
+    it('refuses credentials with no expiry, a non-employee subject, or a role the employee does not hold', async () => {
+      for (const [pool, cred] of [
+        [runtime, testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId], TEST_WORKLOAD_KEY, null)],
+        [runtime, testCredential('human:ceo', 'worker', a.tenantId, [a.projectId])],
+        [runtime, testCredential('ai-ceo', 'worker', a.tenantId, [a.projectId])],
+        [verifier, testCredential('eng-maker-01', 'verifier', a.tenantId, [a.projectId])],
+      ] as const) {
+        await expect(withWorkload(pool, cred, [], (c) => c.query('SELECT 1'))).rejects.toThrow(/AUTH_FAILED/);
+      }
+    });
+  });
+
   describe('effects are bound to the approved plan and tiers fail closed (VER-P6-001)', () => {
     const planned = { type: 'repo.commit', target: 'site', payload: { file: 'a.md' } };
     async function runningTask(effects: unknown[]): Promise<{ f: Fixture; attempt: string }> {
@@ -148,7 +207,7 @@ describe.skipIf(!hasDb)('database security', () => {
       return { f, attempt };
     }
     const intent = (f: Fixture, attempt: string, e: { type: string; target: string; payload: object }, who = 'eng-maker-01', key = 'effect-key-1') =>
-      withWorkload(runtime, testCredential(who, 'worker', f.tenantId), [f.projectId], (c) => c.query(
+      withWorkload(runtime, testCredential(who, 'worker', f.tenantId, [f.projectId]), [f.projectId], (c) => c.query(
         'SELECT exec.record_side_effect_intent($1, $2, $3, $4, $5, $6)', [f.taskId, attempt, e.type, e.target, e.payload, `${f.taskId}:${key}`]));
 
     it('records an effect named in the plan and refuses any other type, target or payload', async () => {
@@ -233,7 +292,7 @@ describe.skipIf(!hasDb)('database security', () => {
   describe('event log integrity', () => {
     it('computes the hash chain itself and refuses updates', async () => {
       const stream = randomUUID();
-      await withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId), [a.projectId], async (c) => {
+      await withWorkload(runtime, testCredential('eng-maker-01', 'worker', a.tenantId, [a.projectId]), [a.projectId], async (c) => {
         for (const n of [1, 2, 3]) {
           // The worker tries to pose as telemetry from someone else; the database forces claim + bound actor.
           await c.query(`INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type, actor_kind, actor_id, source, payload, prev_hash, hash)

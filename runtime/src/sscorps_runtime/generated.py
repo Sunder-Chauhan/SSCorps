@@ -64,6 +64,7 @@ class CapabilityToken(BaseModel):
     attempt_id: str
     tenant_id: str
     project_ids: list[str]
+    purposes: list[Literal["plan", "step", "review", "chat"]]
     department_id: str
     ai_tier: int
     allowed_tools: list[str]

@@ -36,11 +36,11 @@ export class GatewayModelClient implements ModelClient {
 }
 
 /** Short-lived capability token for the AI CEO's own model calls (5 minutes, model gateway only). */
-function aiCeoToken(tokenKey: string, tenantId: string, projectId: string, streamId: string): string {
+function aiCeoToken(tokenKey: string, tenantId: string, projectId: string, streamId: string, purpose: 'plan' | 'chat'): string {
   const iat = Math.floor(Date.now() / 1000);
   const claims: CapabilityToken = {
     token_id: randomUUID(), iss: 'control-plane', aud: ['model-gateway'], sub: 'ai-ceo', spec_version: 1, task_id: streamId,
-    attempt_id: randomUUID(), tenant_id: tenantId, project_ids: [projectId], department_id: 'executive', ai_tier: 2,
+    attempt_id: randomUUID(), tenant_id: tenantId, project_ids: [projectId], purposes: [purpose], department_id: 'executive', ai_tier: 2,
     allowed_tools: [], allowed_model_classes: ['standard'], budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal',
     residency_policy: 'any', iat, exp: iat + 300,
   };
@@ -111,7 +111,7 @@ export async function createDirective(deps: OrchestratorDeps, human: Principal, 
     return id;
   });
   // Planning call through the Model Gateway as the AI CEO (stream = directive id).
-  const result = await deps.model.generate(aiCeoToken(deps.tokenKey, tenantId, input.projectId, directiveId), { purpose: 'plan', input: { objective: input.objective } });
+  const result = await deps.model.generate(aiCeoToken(deps.tokenKey, tenantId, input.projectId, directiveId, 'plan'), { purpose: 'plan', input: { objective: input.objective } });
   const ai: Principal = { kind: 'employee', id: 'ai-ceo' };
   return withScope(deps.pool, scopeOf(ai, tenantId, input.projectId), async (c) => {
     const deptRows = await c.query<{ id: string }>('SELECT id FROM org.department');
@@ -172,7 +172,7 @@ export async function chatWithAiCeo(deps: OrchestratorDeps, human: Principal, te
       active_holds: holds.rows[0]?.n ?? 0, budget: budget.rows[0] ?? null };
   });
   const stream = randomUUID();
-  const reply = await deps.model.generate(aiCeoToken(deps.tokenKey, tenantId, input.projectId, stream), { purpose: 'chat', input: { message: input.message, facts } });
+  const reply = await deps.model.generate(aiCeoToken(deps.tokenKey, tenantId, input.projectId, stream, 'chat'), { purpose: 'chat', input: { message: input.message, facts } });
   await withScope(deps.pool, scopeOf(human, tenantId, input.projectId), (c) =>
     audit(c, tenantId, input.projectId, human, 'ChatWithAiCeo', 'chat', stream, 'answered', { message: input.message.slice(0, 200) }));
   return { facts: { source: 'telemetry', ...facts }, reply: { source: 'claim', author: 'ai-ceo', text: reply.output, evidence_event: reply.event_id } };

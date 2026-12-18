@@ -80,3 +80,25 @@ Residual risks (open):
 - The workload key is a local stub (`OQ-ARC-05` vault); the binding key sits in `sec.binding_key` (readable only by `sscorps_definer`). Production needs a vault and rotation.
 - The verifier proves only that the model produced the quoted output. Whether that output is true is checked by the senior review and the office gates, not by the verifier.
 - Superuser connections bypass binding and RLS. Production must never run application roles as superuser.
+
+## 6. Remediation of the M5 re-review (SSC-VAL-P6-002)
+
+Maker fixes for [SSC-VAL-P6-002](../validation/M5-INDEPENDENT-REREVIEW.md), in migration `0009_remediation_ver_p6r.sql` plus code. Status is the maker's claim until a fresh-context re-review confirms it.
+
+| Finding | Fix | Test |
+|---|---|---|
+| `VER-P6R-001` High | A definer trigger `sec.guard_bound_write` on `verification_record`, `checkpoint` and `runtime_memory`. For bound sessions: a verifier records only its own verdict, on its assigned task, in `IN_VERIFICATION`, on the current digest; a checkpoint is written only under the writer's own active lease; memory is written and deleted only by its owner. `begin_dispatch` requires the pass of the task's assigned verifier. | `security.test.ts` (bound sessions …) |
+| `VER-P6R-002` High | One allow-list of environment variables per process kind (`childEnv` in `@sscorps/adapters`), used by the CLI supervisor and the test harness. Workers and verifiers get only their own database URL, URLs and their credential; never a key or the owner URL. The control plane and `sec.bind_workload` check the subject is an active employee whose role class fits the credential role. | `remediation.test.ts` (child settings); `cli.test.ts`; `security.test.ts` |
+| `VER-P6R-003` Medium | The credential carries `project_ids`; the binding stores them; `sec.project_ids()` returns them for bound sessions and ignores the process's setting. Every project must belong to the credential's tenant. | `security.test.ts` |
+| `VER-P6R-004` Medium | Capability tokens carry `purposes` (contract change); claims get `step` or `review`, the AI CEO gets `plan` or `chat`. `plan` and `chat` calls check project holds. Telemetry events record purpose, employee and idempotency key; the verifier accepts only the maker's `step` call for that step in the current rework cycle. | `test_runtime.py`; hallucination benchmark; `remediation.test.ts` |
+| `VER-P6R-005` Low | Migration 0008 refuses to run while any emergency stop is active. | — (migration guard) |
+| `VER-P6R-006` Low | `bind_workload` requires a numeric `exp`, an active employee in a matching role class, and non-empty tenant-owned projects; the binding is keyed on the transaction ID. | `security.test.ts` |
+| `VER-P6R-007` Low | The gateway claims the idempotency key (placeholder row) before calling the provider; a concurrent duplicate gets 409; failures release the key and the budget reservation. | `remediation.test.ts` (one provider call per key) |
+| `VER-P6R-008` Low | Added: gateway purpose/hold/stop-before-replay/lease tests; supersede committed; tenant isolation of stops; stale dispatch → `RECONCILING`; verification-fail rework to a passing verification; child settings. | as listed |
+
+Open for the Human CEO: the `P6-011` question (may the Human CEO clear or release an office gate?). The MVP follows `AUTHORITY-MATRIX.md` ("independent hard veto") until an ADR says otherwise.
+
+Residual risks added by this round:
+
+- One binding key per database (`sec.binding_key`). Several workspaces on one database share it. Per-tenant keys come with the vault decision (`OQ-ARC-05`).
+- On one developer machine, every process runs as the same OS user and can read `.env`. The allow-list keeps settings out of child environments, but it is not OS-level isolation. Production needs separate service accounts and a secret store.

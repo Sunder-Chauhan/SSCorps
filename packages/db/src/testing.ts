@@ -57,8 +57,10 @@ export async function installBindingKey(owner: pg.Pool): Promise<void> {
 }
 
 /** A workload credential in the contracts signToken format (keys already in canonical order). */
-export function testCredential(employee: string, role: 'worker' | 'verifier', tenantId: string, key = TEST_WORKLOAD_KEY, exp = Math.floor(Date.now() / 1000) + 300): string {
-  const body = Buffer.from(JSON.stringify({ exp, kind: 'workload', role, sub: employee, tenant_id: tenantId }), 'utf8').toString('base64url');
+export function testCredential(employee: string, role: 'worker' | 'verifier', tenantId: string, projectIds: string[], key = TEST_WORKLOAD_KEY,
+  exp: number | null = Math.floor(Date.now() / 1000) + 300): string {
+  const claims = { ...(exp === null ? {} : { exp }), kind: 'workload', project_ids: projectIds, role, sub: employee, tenant_id: tenantId };
+  const body = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
   return `${body}.${createHmac('sha256', key).update(body).digest('base64url')}`;
 }
 

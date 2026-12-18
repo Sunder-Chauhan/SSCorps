@@ -26,6 +26,9 @@ def main(argv: list[str]) -> int:
         return 2
     env = os.environ
     role = argv[0]
+    if len(argv) > 1 and argv[1] == "env-names":  # test: prove which settings a child process received (VER-P6R-002)
+        print(json.dumps({"names": sorted(k for k in env if k.startswith("SSCORPS_"))}))
+        return 0
     if role == "gateway":
         cfg = GatewayConfig(env["SSCORPS_TOKEN_KEY"], env["SSCORPS_TENANT_ID"], Path(env.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox")),
                             env.get("SSCORPS_CONNECTOR_FAULT", ""))
