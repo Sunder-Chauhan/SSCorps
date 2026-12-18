@@ -47,22 +47,22 @@ SSCorps must be:
 - Build and maintain the reusable, stack-agnostic [SSCorps Security Assurance Framework](security/README.md) (`security/`) covering Governance, Threat Modeling, AppSec, Identity/Multi-Tenancy/RLS, AI-Agent Security, Data Privacy, Infrastructure/Deployment, Incident Response, Backup/DR, Release Assurance, standardized checklists, reusable templates, and risk-register schema.
 - Enforce `CONFIRMED` / `SUSPECTED` / `CANNOT_VERIFY` evidence rules, maker–reviewer–independent-verifier separation, and public-repo protection (keeping private `AUDIT.md` reports and live risks outside public repositories).
 
-### Phase 2 — Knowledge & Intelligence Architecture *(Merged via [PR #3](https://github.com/Sunder-Chauhan/SSCorps/pull/3) — `84220f7`; `M3` approval pending jointly with Phase 3)*
+### Phase 2 — Knowledge & Intelligence Architecture *(Merged via [PR #3](https://github.com/Sunder-Chauhan/SSCorps/pull/3) — `84220f7`; **M3 approved by Human CEO `Sunder-Chauhan` on 2026-12-18** (D1))*
 - Design the multi-layer institutional knowledge base (`Company`, `Department`, `SOP/Playbook`, `Project`, `Cross-Project Pattern Library`).
 - Specify the **Humanizer Engine** (natural, non-generic tone preserving factual/legal/security fidelity).
 - Specify the **Anti-Hallucination & Independent Cross-Check Engine** (claim-to-evidence linking and verifier workflow).
 - Define **SEO & GEO** playbooks, legal compliance templates (jurisdiction-indexed), and continuous knowledge versioning.
 - **Deliverables:** [KNOWLEDGE-ARCHITECTURE.md](KNOWLEDGE-ARCHITECTURE.md) (`SSC-KNW-001`) and supporting operational standards/templates under [knowledge/](knowledge/README.md) (`SSC-KNW-000`–`006`, `SSC-KNW-TPL-001`–`004`).
 
-### Phase 3 — Complete Technical Architecture *(Authored on branch `feat/phase-3-4-architecture-runbooks`; pending independent review & `M3` approval)*
+### Phase 3 — Complete Technical Architecture *(Merged via [PR #4](https://github.com/Sunder-Chauhan/SSCorps/pull/4); **M3 approved by Human CEO `Sunder-Chauhan` on 2026-12-18** (D2); ADRs Accepted)*
 - Define provider-independent LLM & tool adapter interfaces.
 - Design the **Agent Runtime & Multi-Agent Communication Protocol**.
 - Design the **Institutional Memory & Recovery Engine** (5 memory layers, PostgreSQL durable task state, pgvector semantic index, idempotency keys, automatic checkpoint & resume).
 - Design sandbox isolation, RBAC, secrets vault integration, audit logging, and deployment topology (local-first / cloud / hybrid).
 - **Deliverables:** [TECHNICAL-ARCHITECTURE.md](TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`) with [ADR Register](architecture/ADR-REGISTER.md) (`SSC-ARC-002`), [Service Contracts](architecture/SERVICE-CONTRACTS.md) (`SSC-ARC-003`) and [Data Architecture](architecture/DATA-ARCHITECTURE.md) (`SSC-ARC-004`).
-- **Exit Gate (`M3`):** Phase 2 + Phase 3 architecture specs approved.
+- **Exit Gate (`M3`):** Phase 2 + Phase 3 architecture specs approved — **Approved by Human CEO `Sunder-Chauhan` on 2026-12-18** (decisions D1–D4, [`SSC-VAL-M3-001`](validation/M3-DECISION-PACKAGE.md)). Open: D5 (open architecture choices) and D6 (PR #4 retrospective).
 
-### Phase 4 — System-Specific Security, Legal & Operational Runbooks *(Authored; pending independent review & Human CEO approval)*
+### Phase 4 — System-Specific Security, Legal & Operational Runbooks *(**Approved with conditions by Human CEO `Sunder-Chauhan` on 2026-12-18** (D3); residual risks in `SSC-VAL-M3-001` §4)*
 - Extending the reusable [Security Assurance Framework](security/README.md) (`SSC-SEC-000`–`010`), author concrete implementation threat models, Zero-Trust boundary configurations, automated CI Security Release Gate pipelines, Incident Response playbooks, and Disaster Recovery runbooks for the Company OS runtime.
 - Author CLO licensing compliance procedures, privacy workflows (DPDP Act 2023, GDPR, CCPA), and outreach consent/anti-spam rules.
 - **Deliverable:** [Company OS Runbooks](security/runbooks/README.md) (`SSC-SEC-RB-000`–`006`, runbooks `RB-01`–`RB-16`).

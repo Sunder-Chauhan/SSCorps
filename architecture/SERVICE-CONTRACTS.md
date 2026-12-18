@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-ARC-003  
 **Version:** 1.0  
-**Status:** Draft *(Conceptual contracts; pending independent verification and `M3` approval)*  
+**Status:** Approved *(Conceptual contracts; Human CEO `M3` approval 2026-12-18 (`SSC-VAL-M3-001`), D2)*  
 **Parent:** [TECHNICAL-ARCHITECTURE.md](../TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`)
 
 These are **conceptual** contracts: field names, meaning, invariants and errors. Concrete JSON Schema files, generated Zod/Pydantic types and API routes are Phase 5–6 deliverables (`ADR-ARC-014`). Types: `uuid`, `ts` (UTC RFC 3339), `digest` (`sha256:<hex>`), `money` (`{amount: decimal string, currency: ISO 4217}`).
@@ -78,7 +78,9 @@ Commands are POST operations evaluated by the PDP; all return `{command_id, stat
 | `ReactivateEmployee` | Same approver as registration for that spec's tier | |
 | `AssignModelClass` / `AssignTool{employee_id, tool_id}` | Within the approved spec: `human_admin`. Outside the spec: treated as `ChangeEmployeeSpec` | New tools need a `CISO` (+`CLO`) tool approval record (`RB-07`). |
 | `SetBudget{scope, limit, soft_threshold}` | `human_ceo` (Tier 4 for increases) | |
-| `PauseTask` / `ResumeTask` / `CancelTask` / `ReassignTask` | `human_admin` / owning executive approval queue | Cancel/reassign need typed confirmation. |
+| `PauseTask` / `CancelTask` | `human_admin` / `human_ceo` / owning executive (AI or human) | Cancel needs typed confirmation. Every pause records `paused_by {kind, id}`. |
+| `ResumeTask` | A pause placed by a **human** or an emergency stop: a human of the pausing role level or above, or `human_ceo` — never an AI. A pause placed by an AI executive for its own scope: that executive or a human. **Never** valid from `FAILED` (use `RetryTask`) | PDP checks `paused_by`; refused with `DENIED`. |
+| `ReassignTask` | Human only when the task is `FAILED`, `ON_HOLD` or human-paused; otherwise `human_admin` or the owning executive | Typed confirmation; never moves a task out of `EXECUTING_EFFECTS`/`RECONCILING`. |
 | `ActivateEmergencyStop{scope, reason}` / `DeactivateEmergencyStop` | `human_ceo`, `human_admin`, `CISO` office | Deactivation of a global stop: `human_ceo` only. |
 | `RevokeCredential{credential_ref}` / `DisableIntegration{integration_id}` | `human_admin` / `CISO` | |
 

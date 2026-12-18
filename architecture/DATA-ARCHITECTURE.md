@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-ARC-004  
 **Version:** 1.0  
-**Status:** Draft *(Conceptual data model; no DDL; pending independent verification and `M3` approval)*  
+**Status:** Approved *(Conceptual data model; DDL in Phase 6; Human CEO `M3` approval 2026-12-18 (`SSC-VAL-M3-001`), D2)*  
 **Parent:** [TECHNICAL-ARCHITECTURE.md](../TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`) · Knowledge schema: [KNOWLEDGE-OBJECT-SCHEMA.md](../knowledge/KNOWLEDGE-OBJECT-SCHEMA.md) (`SSC-KNW-002`)
 
 ---
@@ -71,7 +71,7 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | `employee` / `employee_spec_version` | `employee_id` (slug, e.g. `eng-backend-lead-01`), `department_id`, `reporting_manager`, `role_classification`, `ai_tier`, `allowed_tools[]`, `allowed_model_classes[]`, `memory_scope`, `state`; spec versions immutable with `approved_by`, `approval_ref` |
 | `directive` | `project_id`, `objective`, `constraints`, `budget_ceiling`, `created_by_human_id`, `status` |
 | `plan` | `directive_id`, `version`, `digest`, `proposed_by_employee_id`, `approval_ref?` |
-| `task` | `plan_id`, `department_id`, `required_role_class`, `state` (`SSC-ARC-001` §11.2), `maker_id?`, `senior_reviewer_id?`, `verifier_id?`, `priority`, `not_before`, `deadline`, `evidence_contract` |
+| `task` | `plan_id`, `department_id`, `required_role_class`, `state` (`SSC-ARC-001` §11.2; written only by the control plane), `paused_by? {kind, id}`, `maker_id?`, `senior_reviewer_id?`, `verifier_id?`, `priority`, `not_before`, `deadline`, `evidence_contract` |
 | `attempt` | `execution_id`, `task_id` (denormalized), `employee_id`, `spec_version`, `lease_owner`, `lease_expires_at`, `status`, `error_code?` |
 | `checkpoint` | `attempt_id`, `step_seq`, `state_json`, `state_schema_version`, `sha256`, `pinned_knowledge[]` |
 | `event` | `stream_id`, `seq`, `event_type`, `payload_json`, `prev_hash`, `hash`, `tenant_id`, `created_at` — insert-only |
@@ -82,7 +82,8 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | `verification_record` | `artifact_digest`, `verifier_id`, `office`, `per_claim_json`, `overall`, `session_id` |
 | `approval_request` / `approval_decision` | `subject_type`, `subject_id`, `subject_digest`, `tier`, `required_roles[]`, `status`; decision: `approver_human_id`, `decision`, `step_up_at`, `decided_at` |
 | `gate_record` | `gate_kind (executive_signoff\|assurance_clearance\|human_approval\|counsel_attestation)`, `subject_type`, `subject_id`, `subject_digest`, `office?`, `decided_by`, `decision`, `counsel_reference?`, `decided_at` — insert-only; maker ≠ decider enforced by constraint |
-| `hold` | `hold_type`, `subject_type`, `subject_id`, `placed_by_office`, `reason_ref`, `pre_hold_state` (per affected task, never `ON_HOLD`), `released_at?`, `released_by?` (must be a human principal) |
+| `hold` | `hold_type`, `subject_type`, `subject_id`, `placed_by_office`, `reason_ref`, `placed_at`, `released_at?`, `released_by?` (must be a human principal) |
+| `hold_task` | `hold_id`, `task_id`, `pre_hold_state` (never `ON_HOLD`), `placed_at` — one row per affected task; for overlapping holds the earliest `placed_at` row's state is restored when the last hold is released |
 | `usage_record` | `model_call_id`, `model_id`, `price_version`, `input_tokens`, `output_tokens`, `cost`, `task_id`, `project_id`, `employee_id`, `source: provider_reported` |
 
 ## 3. Tenant Isolation (`RLS`) Design

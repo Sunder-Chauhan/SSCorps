@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-ARC-002  
 **Version:** 1.0  
-**Status:** Draft *(Proposed with `SSC-ARC-001`; pending independent verification and Human CEO `M3` approval)*  
+**Status:** Accepted *(Human CEO `M3` approval 2026-12-18, decision D2 of `SSC-VAL-M3-001`; independent verification `SSC-VAL-P24-001`–`006`)*  
 **Parent:** [TECHNICAL-ARCHITECTURE.md](../TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`) · Template: [ARCHITECTURE-DECISION-RECORD.md](../knowledge/templates/ARCHITECTURE-DECISION-RECORD.md) (`SSC-KNW-TPL-004`)
 
 ---
@@ -12,20 +12,20 @@
 | ADR | Title | Status | Review Authority |
 |---|---|---|---|
 | `ADR-KNW-001`–`008` | Phase 2 knowledge decisions (see `SSC-KNW-001` §20) | Inherited, unchanged | As recorded there |
-| `ADR-ARC-001` | Two modular monoliths, no microservices by default | Proposed | `CTO` + `CISO` |
-| `ADR-ARC-002` | TypeScript control plane, Python agent runtime | Proposed | `CTO` + `CAIO` |
-| `ADR-ARC-003` | Native durable execution engine on PostgreSQL | Proposed | `CTO` + `CDO` + `CQO` |
-| `ADR-ARC-004` | PostgreSQL as queue and event bus | Proposed | `CTO` + `CDO` |
-| `ADR-ARC-005` | Model Gateway with privacy-preserving fallback & budget reservation | Proposed | `CAIO` + `CLO` + `CISO` + `CFO` |
-| `ADR-ARC-006` | Layered authorization: PDP + `FORCE RLS` | Proposed | `CISO` + `CDO` |
-| `ADR-ARC-007` | Task-scoped capability tokens; agents hold no secrets | Proposed | `CISO` |
-| `ADR-ARC-008` | Tool Gateway with per-session MCP isolation and default-deny egress | Proposed | `CISO` + `CTO` |
-| `ADR-ARC-009` | Fail-closed sandbox, local containers + cloud `agent-sandbox` | Proposed | `CISO` + `CTO` |
-| `ADR-ARC-010` | Digest-bound approvals and isolated verifier pool | Proposed | `CQO` + `CISO` + Human CEO |
-| `ADR-ARC-011` | OpenTelemetry to PostgreSQL; ledger-based cost attribution | Proposed | `CAIO` + `CFO` + `CQO` |
-| `ADR-ARC-012` | Local-first Compose; cloud containers; Kubernetes only for sandbox scale | Proposed | `CTO` + `COO` + `CISO` |
-| `ADR-ARC-013` | Native policy decision point behind `PolicyAdapter` | Proposed | `CISO` + `CTO` |
-| `ADR-ARC-014` | JSON Schema as the single source of wire contracts | Proposed | `CTO` + `CQO` |
+| `ADR-ARC-001` | Two modular monoliths, no microservices by default | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `CISO` |
+| `ADR-ARC-002` | TypeScript control plane, Python agent runtime | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `CAIO` |
+| `ADR-ARC-003` | Native durable execution engine on PostgreSQL | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `CDO` + `CQO` |
+| `ADR-ARC-004` | PostgreSQL as queue and event bus | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `CDO` |
+| `ADR-ARC-005` | Model Gateway with privacy-preserving fallback & budget reservation | Accepted (Human CEO M3, 2026-12-18) | `CAIO` + `CLO` + `CISO` + `CFO` |
+| `ADR-ARC-006` | Layered authorization: PDP + `FORCE RLS` | Accepted (Human CEO M3, 2026-12-18) | `CISO` + `CDO` |
+| `ADR-ARC-007` | Task-scoped capability tokens; agents hold no secrets | Accepted (Human CEO M3, 2026-12-18) | `CISO` |
+| `ADR-ARC-008` | Tool Gateway with per-session MCP isolation and default-deny egress | Accepted (Human CEO M3, 2026-12-18) | `CISO` + `CTO` |
+| `ADR-ARC-009` | Fail-closed sandbox, local containers + cloud `agent-sandbox` | Accepted (Human CEO M3, 2026-12-18) | `CISO` + `CTO` |
+| `ADR-ARC-010` | Digest-bound approvals and isolated verifier pool | Accepted (Human CEO M3, 2026-12-18) | `CQO` + `CISO` + Human CEO |
+| `ADR-ARC-011` | OpenTelemetry to PostgreSQL; ledger-based cost attribution | Accepted (Human CEO M3, 2026-12-18) | `CAIO` + `CFO` + `CQO` |
+| `ADR-ARC-012` | Local-first Compose; cloud containers; Kubernetes only for sandbox scale | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `COO` + `CISO` |
+| `ADR-ARC-013` | Native policy decision point behind `PolicyAdapter` | Accepted (Human CEO M3, 2026-12-18) | `CISO` + `CTO` |
+| `ADR-ARC-014` | JSON Schema as the single source of wire contracts | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `CQO` |
 
 Every ADR below records context, options, decision, rationale, trade-offs, and security and licensing implications. "Proposed" becomes "Accepted" only after the listed review authority and the Human CEO `M3` decision are recorded.
 

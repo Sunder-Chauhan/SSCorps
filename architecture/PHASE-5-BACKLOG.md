@@ -3,11 +3,23 @@
 **Document ID:** SSC-ARC-005  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Draft — proposed corrections, pending owner review and Human CEO acceptance  
+**Status:** Accepted as binding by Human CEO `Sunder-Chauhan` on 2026-12-18 (decision D4 of `SSC-VAL-M3-001`)  
 **Source:** [Final Independent Review](../validation/PHASE-2-4-FINAL-REVIEW-REPORT.md) (`SSC-VAL-P24-004`), findings `VER-P34F-003`–`009`; [M3 Fix Verification](../validation/M3-FIX-VERIFICATION-REPORT.md) (`SSC-VAL-P24-005`), findings `VER-P34M-003`–`008`; [M3 Blocker Re-Verification](../validation/M3-BLOCKER-REVERIFICATION.md) (`SSC-VAL-P24-006`), findings `VER-P34V-001`–`005`  
 **Stance:** Maker proposal. Every item stays **open** until its correction is made, its tests exist and an independent verifier (fresh context) confirms it is closed. No item is waived by being listed here.
 
 ---
+
+## 0. Status (2026-12-18)
+
+| Item | Document fix | Tests | Independently verified |
+|---|---|---|---|
+| `B5-01` emergency-stop row | Done (`SSC-ARC-001` §17.3, 22 rows) | Phase 5–6 | No |
+| `B5-06` AI resume of human pause | Done (`SSC-ARC-003` §3 `ResumeTask`, `task.paused_by`) | Phase 6 | No |
+| `B5-08` / `B5-17` pre-hold state | Done (`hold_task` table) | Phase 6 | No |
+| `B5-10` human-only retry | Done (`RetryTask`; `ResumeTask` never from `FAILED`; `ReassignTask` human-only when failed or held) | Phase 6 | No |
+| `B5-15` `RB-13` restore step | Done (`RB-13` step 5) | Restore drill | No |
+| `B5-16` `PLANNED` mapping and wording | Done (`SSC-ARC-001` §11.2) | Phase 6 | No |
+| `B5-02`–`05`, `07`, `09`, `11`–`14`, `18` | Open (`T5` or Phase 6 DDL gate) | — | — |
 
 ## 1. Rules for This Backlog
 

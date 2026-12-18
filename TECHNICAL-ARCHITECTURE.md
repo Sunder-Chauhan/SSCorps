@@ -7,7 +7,7 @@
 | **Document ID** | `SSC-ARC-001` |
 | **Version** | `1.0` |
 | **Phase** | Phase 3 — Complete Technical Architecture (`M3` with `SSC-KNW-001`) |
-| **Status** | Draft Architecture Specification *(Maker-authored; pending independent `CQO`/`CISO`/`CLO` verification and Human CEO `M3` approval)* |
+| **Status** | **Approved** Architecture Specification *(Human CEO `M3` approval 2026-12-18 (`SSC-VAL-M3-001`), D2; independently verified `SSC-VAL-P24-001`–`006`)* |
 | **Base Commit** | `84220f7` (`main` after PR #3) |
 | **Executive Owners** | `CTO` (system & runtime) · `CDO` (data, memory, persistence) · `CAIO` (model gateway, agents, evaluation) |
 | **Independent Assurance** | `CISO` (trust boundaries, identity, sandbox) · `CLO` (licensing, residency) · `CQO` (verification, evidence) |
@@ -361,7 +361,8 @@ stateDiagram-v2
     EXECUTING_EFFECTS --> FAILED: Effect definitively FAILED - no auto-retry
     EXECUTING_EFFECTS --> EXECUTING_EFFECTS: Lease lost - new attempt resumes here
     IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold (any non-terminal state)
-    ON_HOLD --> READY: Released (human), pre-hold state before SUBMITTED
+    ON_HOLD --> PLANNED: Released (human), pre-hold PLANNED
+    ON_HOLD --> READY: Released (human), pre-hold READY or RUNNING
     ON_HOLD --> IN_REVIEW: Released (human), pre-hold SUBMITTED/IN_REVIEW/IN_VERIFICATION/AWAITING_HUMAN - re-review
     ON_HOLD --> EXECUTING_EFFECTS: Released (human), pre-hold EXECUTING_EFFECTS - gateway re-check
     ON_HOLD --> RECONCILING: Released (human), pre-hold RECONCILING
@@ -377,14 +378,15 @@ stateDiagram-v2
 ```
 
 Rules not drawn as arrows (to keep the diagram readable):
-- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task's state at that moment is stored in `hold.pre_hold_state` (`SSC-ARC-004` §2). If several holds overlap, the earliest hold's `pre_hold_state` is kept, and release happens only when the **last** active hold is released. **Release (human-only) always restores exactly the recorded pre-hold state**, with these mappings:
+- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task's state at that moment is stored in `hold_task.pre_hold_state` (`SSC-ARC-004` §2). If several holds overlap, the earliest hold's `pre_hold_state` is kept, and release happens only when the **last** active hold is released. **Release (human-only) always restores exactly the recorded pre-hold state**, with these mappings:
+  - `PLANNED` → `PLANNED` (plan approval still required).
   - `READY` or `RUNNING` → `READY` (a new attempt resumes from its checkpoint).
   - `SUBMITTED`, `IN_REVIEW`, `IN_VERIFICATION` or `AWAITING_HUMAN` → `IN_REVIEW`. Senior review, verification, clearance and approvals are re-run; approvals already given stay valid only if the digest is unchanged and no hold finding touches them.
   - `EXECUTING_EFFECTS` → `EXECUTING_EFFECTS`; every remaining dispatch passes the gateway re-check (§12.3).
   - `RECONCILING`, `PAUSED`, `FAILED`, `WAITING_APPROVAL` and `WAITING_DEPENDENCY` → the same state. A released `FAILED` task stays `FAILED`, and a released `PAUSED` task stays `PAUSED` until its pausing authority resumes it.
   - `ON_HOLD` is never stored as a pre-hold state.
   - A release never moves a task that had any effect `DISPATCHED` or later back to `READY`, `RUNNING` or `IN_REVIEW`.
-  - The PDP refuses any release whose target differs from `pre_hold_state`.
+  - The PDP refuses any release whose target differs from the target **mapped** from `pre_hold_state` by this list.
   - A hold on an artifact, plan, project, employee or integration puts every affected non-terminal task on `ON_HOLD` by the same rules.
   - `FAILED → READY` is a human decision through `RetryTask`, allowed only when no effect of the task was ever dispatched; otherwise the task is `CANCELLED` and any retry is a new, separately approved task.
 - **Cancellation:** any non-terminal state → `CANCELLED` on `CancelTask` or rejection (human or owning executive per `SSC-GOV-002`). In `EXECUTING_EFFECTS`, already `COMMITTED` effects are not undone automatically; compensation needs its own approved task.
@@ -567,7 +569,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 | 3 | `AssuranceClearance` | Independent `CISO`/`CLO`/`CQO` office verifier (AI or human) per scope |
 | 4 | `HumanApproval` | Named human roles only, step-up auth; plus `CounselAttestation` where required |
 
-- **Approval policy table** (versioned data, read by the PDP) maps **every** `SSC-GOV-002` §2 row to its gates; this table is the initial content and must be kept row-for-row in sync with the matrix (a mismatch is a release blocker). Gates are listed in order; all records bind to the same subject digest. Where this table is stricter than the matrix (e.g. human-only hold release) the stricter rule applies.
+- **Approval policy table** (versioned data, read by the PDP) maps **every** `SSC-GOV-002` §2 row (22 rows) to its gates; this table is the initial content and must be kept row-for-row in sync with the matrix (a mismatch is a release blocker). Gates are listed in order; all records bind to the same subject digest. Where this table is stricter than the matrix (e.g. human-only hold release) the stricter rule applies.
 
 | `SSC-GOV-002` §2 activity | Required gate records |
 |---|---|
@@ -591,6 +593,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 | Production deployment / DNS / destructive migration | `ExecutiveSignoff` (`CTO` + `COO`) + `AssuranceClearance` (`CISO` + `CQO` + `CLO`) → `HumanApproval` (`human_ceo` or authorized `human_admin`) |
 | Cross-project pattern promotion | `ExecutiveSignoff` (`CDO`) + `AssuranceClearance` (`CISO` + `CLO` + `CQO`); policy exception → `HumanApproval` (`human_admin`) |
 | AI employee creation, expansion, suspension | `ExecutiveSignoff` (`CHRO` + AI CEO) + `AssuranceClearance` (`CISO`); Tier 3–4 / privileged → `HumanApproval` (`human_ceo` only); suspension is a safety action (§9.1) |
+| Emergency company-wide stop / task kill | Activate: `human_ceo`, `human_admin` or `CISO` office (safety action, no prior approval). Lift global stop: `HumanApproval` (`human_ceo` only). Lift employee / integration / project stop: `HumanApproval` (`human_ceo` or authorized `human_admin`) |
 | Constitution / Authority Matrix amendment | `AssuranceClearance` (`CISO` + `CLO` + `CQO`) → `HumanApproval` (`human_ceo` only, ratification) |
 
 - **`CounselAttestation`** is recorded by a `human_admin` or `human_ceo` with a reference to qualified counsel's written sign-off (counsel are not system users); it never replaces the `HumanApproval`.

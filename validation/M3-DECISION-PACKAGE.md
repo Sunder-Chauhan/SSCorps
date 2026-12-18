@@ -110,3 +110,21 @@ The merge is the Human CEO's authority and is **not** treated here as an M3 appr
 4. `OQ-ARC-03` private repository created, or a dated Human CEO decision deferring it, with the consequence (17 `VER-P2-*` findings stay `CANNOT_VERIFY`) accepted.
 5. Owners and dates for `OQ-ARC-01` and `OQ-ARC-05` audits, since both are due before Phase 5 auth and secrets work.
 6. The PR #4 retrospective record (D6).
+
+---
+
+## 9. Decision Record
+
+| Decision | Outcome | Recorded |
+|---|---|---|
+| D1 Phase 2 | **Approved** | Human CEO `Sunder-Chauhan`, 2026-12-18, in-session decision |
+| D2 Phase 3 | **Approved**; `ADR-ARC-001`–`014` Accepted | Same |
+| D3 Phase 4 | **Approved with conditions** (§4 residual risks) | Same |
+| D4 Phase 5 backlog | **Accepted as binding** | Same |
+| D5 Open architecture choices | **Open.** Phase 5 proceeds behind the `IdentityAdapter`/`SecretAdapter` with local-development implementations only; production selection waits for the `OQ-ARC-01`/`05` audits | — |
+| D6 PR #4 retrospective | **Open** | — |
+
+**M3: approved on 2026-12-18.** Same session, the Human CEO also decided for the later gates:
+- **M4–M8:** build Phases 5–8 continuously; each milestone is marked *ready for approval* only, and the Human CEO approves at the end.
+- **M8:** prepare, don't publish (no npm publish, client contact, deploy or spend).
+- **Dependencies:** installing development dependencies is allowed, each after a licence check.
