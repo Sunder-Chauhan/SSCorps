@@ -82,7 +82,7 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | `verification_record` | `artifact_digest`, `verifier_id`, `office`, `per_claim_json`, `overall`, `session_id` |
 | `approval_request` / `approval_decision` | `subject_type`, `subject_id`, `subject_digest`, `tier`, `required_roles[]`, `status`; decision: `approver_human_id`, `decision`, `step_up_at`, `decided_at` |
 | `gate_record` | `gate_kind (executive_signoff\|assurance_clearance\|human_approval\|counsel_attestation)`, `subject_type`, `subject_id`, `subject_digest`, `office?`, `decided_by`, `decision`, `counsel_reference?`, `decided_at` — insert-only; maker ≠ decider enforced by constraint |
-| `hold` | `hold_type`, `subject_type`, `subject_id`, `placed_by_office`, `reason_ref`, `released_at?`, `released_by?` |
+| `hold` | `hold_type`, `subject_type`, `subject_id`, `placed_by_office`, `reason_ref`, `pre_hold_state` (per affected task, never `ON_HOLD`), `released_at?`, `released_by?` (must be a human principal) |
 | `usage_record` | `model_call_id`, `model_id`, `price_version`, `input_tokens`, `output_tokens`, `cost`, `task_id`, `project_id`, `employee_id`, `source: provider_reported` |
 
 ## 3. Tenant Isolation (`RLS`) Design
@@ -95,7 +95,7 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | Role | Used by | Rights |
 |---|---|---|
 | `sscorps_migrator` | CI migration job (approved) | DDL only; never used at runtime |
-| `sscorps_control` | Control plane | DML on `org`, `iam`, `work`, `assurance` decisions, `finops` budgets; subject to `RLS` |
+| `sscorps_control` | Control plane | DML on `org`, `iam`, `work`, `assurance` decisions, `finops` budgets; sole `EXECUTE` on `exec.record_side_effect_resolution()` (human `ResolveSideEffect` outcomes only); no other ledger write; subject to `RLS` |
 | `sscorps_runtime` | Agent workers | DML on `exec` **except** `exec.side_effect` (intents written only via the SECURITY DEFINER function `exec.record_side_effect_intent()`; **no** `EXECUTE` on `exec.record_side_effect_result()`, which enforce task state and digest records), `knowledge` (proposals, chunks), `telemetry`, insert-only `audit`; **no** access to approval decision tables or `knowledge.private_provenance` |
 | `sscorps_gateway` | Model / Tool Gateway (Z2b) | Read task state, `side_effect` and `assurance` gate records needed for the dispatch re-check; sole `EXECUTE` on `exec.record_side_effect_result()`; insert `finops` usage records and `telemetry` call records; no access to maker working state or `knowledge.private_provenance`; subject to `RLS` |
 | `sscorps_verifier` | Verifier pool | Read artifacts/evidence; insert `verification_record`; no access to maker working state |

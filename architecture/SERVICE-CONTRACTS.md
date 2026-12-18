@@ -71,6 +71,8 @@ Commands are POST operations evaluated by the PDP; all return `{command_id, stat
 | `RecordCounselAttestation{approval_request_id, counsel_reference, scope}` | `human_ceo` / `human_admin` | Records qualified counsel's written sign-off; does not approve by itself. |
 | `PlaceHold` | `CISO`/`CLO`/`CQO` office — its accountable human or an authorized AI assurance employee | |
 | `ReleaseHold` | Accountable **human** of the placing office, or `human_ceo` — never an AI employee | |
+| `ResolveSideEffect{side_effect_id, outcome: COMMITTED\|NOT_COMMITTED, external_ref?, evidence_ref, comment}` | Accountable **human** of the owning department, or `human_ceo`; step-up auth; never an AI employee | Only for effects in `UNKNOWN` or after `NOT_FOUND`; audited; never re-sends. |
+| `RetryTask{task_id}` | **Human** only (`human_ceo` / `human_admin` / accountable department human) | `FAILED → READY` only if no effect of the task was ever dispatched; otherwise refused with `DENIED`. |
 | `RegisterEmployee{spec}` / `ChangeEmployeeSpec` | Tier 0–2, non-privileged specs: `human_admin` after `CHRO` + `CISO` review. **Tier 3–4 or privileged specs, and any permission expansion into them: `human_ceo` only** (`SSC-GOV-002`) | Spec validated against `SSC-HR-001` §2; old version stays active until the new one is approved. |
 | `SuspendEmployee` / `RetireEmployee` | `human_admin`, `human_ceo` or `CISO` office | Suspension is a safety action and never needs prior approval. |
 | `ReactivateEmployee` | Same approver as registration for that spec's tier | |
@@ -100,7 +102,7 @@ Queries (GET) return projections with an `observed` vs `agent_reported` split an
 ### 4.3 Tool Gateway
 
 - `InvokeTool{tool_id, tool_version, arguments, idempotency_key, side_effect_intent_id?} → {result | error, output_digest, duration_ms}`. When `side_effect_intent_id` is set, the gateway first re-checks task state (`EXECUTING_EFFECTS`), the intent and the digest-bound review, verification, clearance and approval records, failing with `GATE_RECHECK_FAILED` otherwise; it alone records the result (`COMMITTED`/`FAILED`/`UNKNOWN`) via `exec.record_side_effect_result()` — workers cannot.
-- `ReconcileSideEffect{side_effect_id} → COMMITTED{external_ref} | NOT_FOUND | UNKNOWN`.
+- `ReconcileSideEffect{side_effect_id} → COMMITTED{external_ref} | NOT_FOUND | UNKNOWN` — executed by the gateway, which records the result itself via `exec.record_side_effect_result()`. The caller receives it read-only. `NOT_FOUND`/`UNKNOWN` move the task to `RECONCILING`.
 - `RegisterTool{definition}` (control plane only; `CISO`/`CLO` approval recorded).
 
 ### 4.4 Durable Execution Engine
