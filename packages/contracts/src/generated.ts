@@ -19,7 +19,7 @@ export interface EnvelopeEvidenceRefsItem {
 
 export interface Envelope {
   message_id: string;
-  message_type: "TaskAssigned" | "TaskAccepted" | "ProgressReported" | "StepCompleted" | "ClarificationRequested" | "ArtifactSubmitted" | "ReviewRequested" | "ReviewVerdict" | "VerificationRequested" | "VerificationVerdict" | "EscalationRaised" | "ApprovalRequested" | "ApprovalDecided" | "HoldPlaced" | "HoldReleased" | "CancelRequested" | "PauseRequested" | "ResumeRequested" | "EmergencyStopActivated" | "ConsentRecorded" | "ExecutionResumed";
+  message_type: "TaskAssigned" | "TaskAccepted" | "ProgressReported" | "StepCompleted" | "ClarificationRequested" | "ArtifactSubmitted" | "ReviewRequested" | "ReviewVerdict" | "VerificationRequested" | "VerificationVerdict" | "EscalationRaised" | "ApprovalRequested" | "ApprovalDecided" | "HoldPlaced" | "HoldReleased" | "CancelRequested" | "PauseRequested" | "ResumeRequested" | "EmergencyStopActivated" | "ConsentRecorded" | "ExecutionResumed" | "TaskStateChanged" | "ModelCallCompleted" | "PlanProposed";
   schema_version: string;
   tenant_id?: string;
   project_id?: string;

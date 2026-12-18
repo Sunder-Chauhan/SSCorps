@@ -101,3 +101,5 @@ export function canonicalErrorCode(code: string): ErrorCode | undefined {
 export function errorRetryPolicy(code: ErrorCode): 'gateway' | 'step' | 'none' {
   return errorCatalogue.codes[code] as 'gateway' | 'step' | 'none';
 }
+
+export { canonicalJson, sha256Digest, signToken, verifyTokenSignature } from './canonical.ts';

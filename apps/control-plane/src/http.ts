@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 export type Handler = (req: IncomingMessage, body: unknown, params: Record<string, string>) => Promise<{ status: number; body: unknown }>;
 interface Route { method: string; pattern: RegExp; keys: string[]; handler: Handler }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   readonly status: number;
   readonly code: string;
   constructor(status: number, code: string, message: string) {

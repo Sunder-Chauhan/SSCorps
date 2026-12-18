@@ -15,18 +15,22 @@ export function rolePool(role: 'control' | 'runtime' | 'gateway' | 'verifier'): 
 
 export interface Fixture { tenantId: string; projectId: string; directiveId: string; taskId: string }
 
-/** Seed departments/employees (idempotent) and one tenant/project/directive/task, as owner. */
+/** Seed one tenant and project as owner. */
+export async function seedTenant(owner: pg.Pool): Promise<{ tenantId: string; projectId: string }> {
+  const tenantId = randomUUID();
+  const projectId = randomUUID();
+  await owner.query(`INSERT INTO work.tenant (id, name, kind) VALUES ($1, 'Test tenant', 'internal')`, [tenantId]);
+  await owner.query(`INSERT INTO work.project (id, tenant_id, name) VALUES ($1, $2, 'Test project')`, [projectId, tenantId]);
+  return { tenantId, projectId };
+}
+
+/** Seed one tenant/project/directive/task as owner (org registry comes from migrations). */
 export async function seedFixture(owner: pg.Pool, state = 'READY'): Promise<Fixture> {
   const tenantId = randomUUID();
   const projectId = randomUUID();
   const directiveId = randomUUID();
   const taskId = randomUUID();
-  await owner.query(`INSERT INTO org.department (id, name) VALUES ('engineering','Engineering') ON CONFLICT DO NOTHING`);
-  await owner.query(`INSERT INTO org.employee (id, department_id, title, role_class) VALUES
-      ('eng-maker-01','engineering','Backend Engineer','maker'),
-      ('eng-reviewer-01','engineering','Senior Engineer','senior_reviewer'),
-      ('cqo-verifier-01','engineering','Independent Verifier','verifier')
-    ON CONFLICT DO NOTHING`);
+  // Departments and employees come from migration 0006 (org registry seed).
   await owner.query(`INSERT INTO work.tenant (id, name, kind) VALUES ($1, 'Test tenant', 'internal')`, [tenantId]);
   await owner.query(`INSERT INTO work.project (id, tenant_id, name) VALUES ($1, $2, 'Test project')`, [projectId, tenantId]);
   await owner.query(`INSERT INTO work.directive (id, tenant_id, project_id, objective, budget_ceiling, created_by)

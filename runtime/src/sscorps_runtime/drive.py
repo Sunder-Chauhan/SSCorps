@@ -1,0 +1,57 @@
+"""One-shot driver for tests and the pilot: runs a single worker/verifier action and prints JSON.
+
+    python -m sscorps_runtime.drive worker <employee> work|review|settle [--crash-after N]
+    python -m sscorps_runtime.drive verifier <employee>
+    python -m sscorps_runtime.drive gateway <port>      (serves until killed)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+
+from .gateway import Gateway, GatewayConfig, serve
+from .verifier import Verifier, VerifierConfig
+from .worker import CrashForTest, Worker, WorkerConfig
+
+
+def main(argv: list[str]) -> int:
+    if os.environ.get("SSCORPS_ENV") not in ("development", "test"):
+        print(json.dumps({"error": "local only"}))
+        return 2
+    env = os.environ
+    role = argv[0]
+    if role == "gateway":
+        cfg = GatewayConfig(env["SSCORPS_TOKEN_KEY"], env["SSCORPS_TENANT_ID"], Path(env.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox")),
+                            env.get("SSCORPS_CONNECTOR_FAULT", ""))
+        serve(Gateway(cfg), int(argv[1]))
+        print(json.dumps({"listening": int(argv[1])}), flush=True)
+        threading.Event().wait()
+        return 0
+    control = env.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787")
+    if role == "verifier":
+        v = Verifier(VerifierConfig(argv[1], env["SSCORPS_TENANT_ID"], control, env["SSCORPS_WORKLOAD_KEY"]))
+        print(json.dumps({"task": v.run_once()}))
+        return 0
+    crash = int(argv[argv.index("--crash-after") + 1]) if "--crash-after" in argv else -1
+    w = Worker(WorkerConfig(argv[1], env["SSCORPS_TENANT_ID"], control, env.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788"),
+                            env["SSCORPS_WORKLOAD_KEY"], crash))
+    try:
+        action = argv[2]
+        if action == "settle":
+            w.settle()
+            result = None
+        else:
+            result = w.run_once() if action == "work" else w.review_once()
+    except CrashForTest as e:
+        print(json.dumps({"crashed": str(e)}))
+        return 3
+    print(json.dumps({"task": result}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

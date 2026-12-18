@@ -58,7 +58,17 @@ importers:
         specifier: 8.4.4
         version: 8.4.4(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)
 
-  apps/control-plane: {}
+  apps/control-plane:
+    dependencies:
+      '@sscorps/adapters':
+        specifier: workspace:*
+        version: link:../../packages/adapters
+      '@sscorps/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@sscorps/db':
+        specifier: workspace:*
+        version: link:../../packages/db
 
   packages/adapters: {}
 

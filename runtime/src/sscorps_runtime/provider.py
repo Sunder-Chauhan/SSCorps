@@ -1,0 +1,85 @@
+"""Model providers behind the Model Gateway (ADR-ARC-008, OQ-ARC-04 open).
+
+MockProvider is deterministic and offline: no network, no spend. It is the only provider
+until the Human CEO selects real providers. Fault modes exist for tests (SSC-PLAN-001 Phase 8).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass
+from typing import Any
+
+
+@dataclass(frozen=True)
+class Completion:
+    model_id: str
+    output: str
+    input_tokens: int
+    output_tokens: int
+
+
+def _tokens(text: str) -> int:
+    return max(1, len(re.findall(r"\S+", text)))
+
+
+class MockProvider:
+    model_id = "mock-standard-1"
+
+    def __init__(self, fault: str = "") -> None:
+        # fault: "" | "unavailable" | "hallucinate" (claims cite text the model never produced)
+        self.fault = fault
+
+    def generate(self, purpose: str, payload: dict[str, Any]) -> Completion:
+        if self.fault == "unavailable":
+            raise ConnectionError("mock provider unavailable")
+        prompt = json.dumps(payload, sort_keys=True)
+        if purpose == "plan":
+            output = json.dumps(self._plan(str(payload.get("objective", ""))), sort_keys=True)
+        elif purpose == "review":
+            output = json.dumps({"decision": "pass", "findings": []})
+        else:
+            step = str(payload.get("step", ""))
+            digest = hashlib.sha256(prompt.encode()).hexdigest()[:12]
+            output = f"Completed: {step}. Result reference {digest}."
+        return Completion(self.model_id, output, _tokens(prompt), _tokens(output))
+
+    @staticmethod
+    def _plan(objective: str) -> dict[str, Any]:
+        lowered = objective.lower()
+        marketing = any(w in lowered for w in ("launch", "campaign", "announce", "blog", "marketing"))
+        tasks: list[dict[str, Any]] = [
+            {
+                "title": f"Specify: {objective[:80]}",
+                "department_id": "engineering",
+                "steps": ["Collect requirements", "Write acceptance criteria"],
+                "depends_on": [],
+                "required_offices": [],
+                "requires_tier4": False,
+                "effects": [],
+            },
+            {
+                "title": f"Build: {objective[:80]}",
+                "department_id": "engineering",
+                "steps": ["Implement the change", "Write tests", "Record evidence"],
+                "depends_on": [0],
+                "required_offices": ["CQO"],
+                "requires_tier4": False,
+                "effects": [{"type": "repo.commit", "target": "local-sandbox", "payload": {"branch": "pilot"}}],
+            },
+        ]
+        if marketing:
+            tasks.append(
+                {
+                    "title": f"Announce: {objective[:80]}",
+                    "department_id": "marketing",
+                    "steps": ["Draft announcement", "Check claims against evidence"],
+                    "depends_on": [1],
+                    "required_offices": ["CLO"],
+                    "requires_tier4": True,
+                    "effects": [{"type": "content.publish", "target": "local-sandbox", "payload": {"channel": "blog"}}],
+                }
+            )
+        return {"tasks": tasks}

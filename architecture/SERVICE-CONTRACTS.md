@@ -48,6 +48,9 @@ This table is the **single event catalogue** for SSCorps (B5-05); other document
 | `TaskAccepted` | `attempt_id`, `lease_expires_at` | Employee → scheduler |
 | `ProgressReported` | `step_seq`, `summary` *(agent-reported)*, `percent?` | Employee → AI CEO / Command Center |
 | `StepCompleted` | `attempt_id`, `step_seq`, `checkpoint_id`, `output_refs[]` | Runtime → AI CEO / Command Center (platform-recorded telemetry, B5-05) |
+| `TaskStateChanged` | `from`, `to`, `guard`, `actor` | Control Plane → Command Center, audit (telemetry; the control plane is the sole task-state writer) |
+| `ModelCallCompleted` | `model_id`, `input_tokens`, `output_tokens`, `cost`, `latency_ms`, `output_digest`, `output` | Model Gateway → verifier evidence, finops (telemetry) |
+| `PlanProposed` | `directive_id`, `plan_digest`, `tasks[]` | AI CEO → human approval queue |
 | `ClarificationRequested` | `question`, `blocking: bool`, `options[]` | Employee → owner / human queue |
 | `ArtifactSubmitted` | `artifact_id`, `artifact_digest`, `evidence_refs[]`, `claim_map_ref?`, `proposed_effects[]` (type, target, full content — covered by the digest), `open_risks[]`, `untested_scope[]` | Maker → scheduler |
 | `ReviewRequested` / `ReviewVerdict` | `artifact_digest`; verdict `{decision: pass\|changes_requested, findings[]}` | Scheduler ↔ senior reviewer |

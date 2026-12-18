@@ -1,22 +1,74 @@
-"""Entry points for the three process roles. Each role runs with its own workload identity and DB role."""
+"""Entry points for the three process roles. Each role runs with its own workload identity and DB role.
+
+Configuration comes from the environment (.env in local development). Local credentials are stubs
+for OQ-ARC-01 (identity) and OQ-ARC-05 (vault); they refuse to run outside development/test.
+"""
 
 from __future__ import annotations
 
+import os
 import sys
+import threading
+import time
+from pathlib import Path
+
+from .gateway import Gateway, GatewayConfig, serve
+from .verifier import Verifier, VerifierConfig
+from .worker import Worker, WorkerConfig
 
 
-def _not_ready(role: str) -> int:
-    print(f"sscorps-{role}: process role scaffolded in Phase 5; implemented in Phase 6.", file=sys.stderr)
-    return 2
+def _env(name: str) -> str:
+    value = os.environ.get(name, "")
+    if not value:
+        raise SystemExit(f"{name} is not set")
+    return value
+
+
+def _require_local() -> None:
+    if os.environ.get("SSCORPS_ENV") not in ("development", "test"):
+        raise SystemExit("local credentials run only when SSCORPS_ENV is development or test (OQ-ARC-01/05 open)")
+
+
+def _loop(step, label: str, interval: float = 1.0) -> int:
+    while True:
+        try:
+            if not step():
+                time.sleep(interval)
+        except KeyboardInterrupt:
+            return 0
+        except Exception as e:  # noqa: BLE001 - keep the loop alive; the engine owns retries
+            print(f"{label}: {type(e).__name__}: {e}", file=sys.stderr)
+            time.sleep(interval)
 
 
 def worker_main() -> int:
-    return _not_ready("worker")
+    _require_local()
+    employee = sys.argv[1] if len(sys.argv) > 1 else _env("SSCORPS_EMPLOYEE_ID")
+    w = Worker(WorkerConfig(employee, _env("SSCORPS_TENANT_ID"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
+                            os.environ.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788"), _env("SSCORPS_WORKLOAD_KEY")))
+
+    def step() -> bool:
+        did = w.run_once() or w.review_once()
+        w.settle()
+        return bool(did)
+
+    return _loop(step, f"worker[{employee}]")
 
 
 def gateway_main() -> int:
-    return _not_ready("gateway")
+    _require_local()
+    gw = Gateway(GatewayConfig(_env("SSCORPS_TOKEN_KEY"), _env("SSCORPS_TENANT_ID"),
+                               Path(os.environ.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox"))))
+    port = int(os.environ.get("SSCORPS_GATEWAY_PORT", "8788"))
+    serve(gw, port)
+    print(f"gateway listening on 127.0.0.1:{port} (provider {gw.provider.model_id})")
+    threading.Event().wait()
+    return 0
 
 
 def verifier_main() -> int:
-    return _not_ready("verifier")
+    _require_local()
+    employee = sys.argv[1] if len(sys.argv) > 1 else _env("SSCORPS_EMPLOYEE_ID")
+    v = Verifier(VerifierConfig(employee, _env("SSCORPS_TENANT_ID"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
+                                _env("SSCORPS_WORKLOAD_KEY")))
+    return _loop(lambda: bool(v.run_once()), f"verifier[{employee}]")

@@ -88,3 +88,6 @@ desktop.ini
 # Python tool caches
 .ruff_cache/
 .mypy_cache/
+
+# Local runtime state (sandbox effects, pilot data)
+.sscorps/

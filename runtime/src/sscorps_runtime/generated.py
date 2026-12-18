@@ -35,7 +35,7 @@ class Envelope(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     message_id: str
-    message_type: Literal["TaskAssigned", "TaskAccepted", "ProgressReported", "StepCompleted", "ClarificationRequested", "ArtifactSubmitted", "ReviewRequested", "ReviewVerdict", "VerificationRequested", "VerificationVerdict", "EscalationRaised", "ApprovalRequested", "ApprovalDecided", "HoldPlaced", "HoldReleased", "CancelRequested", "PauseRequested", "ResumeRequested", "EmergencyStopActivated", "ConsentRecorded", "ExecutionResumed"]
+    message_type: Literal["TaskAssigned", "TaskAccepted", "ProgressReported", "StepCompleted", "ClarificationRequested", "ArtifactSubmitted", "ReviewRequested", "ReviewVerdict", "VerificationRequested", "VerificationVerdict", "EscalationRaised", "ApprovalRequested", "ApprovalDecided", "HoldPlaced", "HoldReleased", "CancelRequested", "PauseRequested", "ResumeRequested", "EmergencyStopActivated", "ConsentRecorded", "ExecutionResumed", "TaskStateChanged", "ModelCallCompleted", "PlanProposed"]
     schema_version: str
     tenant_id: str | None = None
     project_id: str | None = None
