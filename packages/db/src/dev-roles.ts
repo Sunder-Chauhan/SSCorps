@@ -12,7 +12,7 @@ const ROLE_ENV: Record<string, string> = {
 
 export async function enableDevLogins(ownerUrl: string): Promise<void> {
   const host = new URL(ownerUrl).hostname;
-  if (!['127.0.0.1', 'localhost', '::1'].includes(host)) throw new Error(`Refusing to set development passwords on non-local host ${host}`);
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) throw new Error(`Refusing to set development passwords on non-local host ${host}`);
   const pool = createPool(ownerUrl);
   try {
     for (const [role, envName] of Object.entries(ROLE_ENV)) {

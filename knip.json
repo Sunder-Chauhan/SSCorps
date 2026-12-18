@@ -1,7 +1,16 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignoreBinaries": ["uv"],
+  "ignoreBinaries": [
+    "uv"
+  ],
   "workspaces": {
-    ".": { "entry": ["tools/*.mjs"] }
-  }
+    ".": {
+      "entry": [
+        "tools/*.mjs"
+      ]
+    }
+  },
+  "ignore": [
+    "packages/contracts/src/generated.ts"
+  ]
 }

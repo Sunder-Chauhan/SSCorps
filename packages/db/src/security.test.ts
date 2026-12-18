@@ -44,10 +44,39 @@ describe.skipIf(!hasDb)('database security', () => {
     });
   });
 
+  describe('roles and scope', () => {
+    it('no application role can log in as superuser, bypass RLS or inherit', async () => {
+      const r = await owner.query(`SELECT rolname, rolsuper, rolbypassrls, rolinherit, rolcreaterole FROM pg_roles
+        WHERE rolname IN ('sscorps_control','sscorps_runtime','sscorps_gateway','sscorps_verifier','sscorps_audit_ro','sscorps_definer')`);
+      expect(r.rowCount).toBe(6);
+      for (const row of r.rows) expect([row.rolsuper, row.rolbypassrls, row.rolinherit, row.rolcreaterole]).toEqual([false, false, false, false]);
+    });
+    it('rejects malformed scope before touching the database', async () => {
+      await expect(withScope(control, { tenantId: "x' OR 1=1", actorKind: 'system', actorId: 't' }, async () => 1)).rejects.toThrow(/UUID/);
+      await expect(withScope(control, { ...scope(a), projectIds: ['nope'] }, async () => 1)).rejects.toThrow(/UUID/);
+    });
+    it('a project-scoped session cannot see another project of the same tenant', async () => {
+      const otherProject = randomUUID();
+      await owner.query(`INSERT INTO work.project (id, tenant_id, name) VALUES ($1, $2, 'Other')`, [otherProject, a.tenantId]);
+      const r = await withScope(control, { ...scope(a), projectIds: [otherProject] }, (c) => c.query('SELECT id FROM work.task WHERE id = $1', [a.taskId]));
+      expect(r.rowCount).toBe(0);
+    });
+    it('B5-02: the ledger is exec.side_effect with the documented status set', async () => {
+      const r = await owner.query(`SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = 'exec.side_effect'::regclass AND contype = 'c' AND conname LIKE '%status%'`);
+      for (const s of ['INTENT_RECORDED','DISPATCHED','COMMITTED','FAILED','UNKNOWN','CANCELLED_BEFORE_COMMIT','COMPENSATED']) expect(r.rows[0].def).toContain(s);
+    });
+  });
+
   describe('role grants (B5-13)', () => {
     it('the worker cannot write task state', async () => {
       await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) =>
         c.query(`UPDATE work.task SET state = 'COMPLETED' WHERE id = $1`, [a.taskId]))).rejects.toThrow(/permission denied/);
+    });
+    it('the worker cannot write idempotency results it did not create through the engine path or the outbox as another tenant', async () => {
+      await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query(
+        `INSERT INTO exec.outbox (tenant_id, project_id, topic, payload) VALUES ($1, $2, 't', '{}')`, [b.tenantId, b.projectId]))).rejects.toThrow(/row-level security/);
+      await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query(
+        `UPDATE exec.idempotency_key SET result = '{}'`))).rejects.toThrow(/permission denied/);
     });
     it('the worker cannot write assurance records or the ledger directly', async () => {
       await expect(withScope(runtime, scope(a, 'employee', 'eng-maker-01'), (c) => c.query(

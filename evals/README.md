@@ -3,7 +3,7 @@
 **Document ID:** SSC-EVL-001  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Phase 5 structure — ready for Human CEO approval with M4 (not approved)
+**Status:** Maker draft — pending senior review, independent verification and assurance gate (Phase 5 / `M4`, not approved)
 
 Evaluation suites measure SSCorps behaviour rather than code correctness: hallucination rate against claim maps, checkpoint-recovery success, permission-boundary refusals, cost per task and latency. Unit and integration tests stay beside the code they test (`*.test.ts`, `runtime/tests`).
 

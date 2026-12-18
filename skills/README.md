@@ -3,7 +3,7 @@
 **Document ID:** SSC-SKL-001  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Phase 5 structure — ready for Human CEO approval with M4 (not approved)
+**Status:** Maker draft — pending senior review, independent verification and assurance gate (Phase 5 / `M4`, not approved)
 
 A skill is a versioned, reviewed procedure an AI employee may follow (for example "write a migration", "draft a release note"). Skills are knowledge, not authority: they never grant tools, data scope or approval rights. Those come only from the employee spec and the PDP ([SSC-ARC-001](../TECHNICAL-ARCHITECTURE.md)).
 

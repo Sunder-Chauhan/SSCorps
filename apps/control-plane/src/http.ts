@@ -33,17 +33,19 @@ export class Router {
     res.setHeader('cache-control', 'no-store');
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
+      let path: string;
+      try { path = decodeURIComponent(url.pathname); } catch { throw new HttpError(400, 'INVALID_REQUEST', 'Malformed URI'); }
       for (const route of this.routes) {
-        const match = route.method === req.method ? route.pattern.exec(url.pathname) : null;
+        const match = route.method === req.method ? route.pattern.exec(path) : null;
         if (!match) continue;
-        const params = Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(match[i + 1] ?? '')]));
+        const params = Object.fromEntries(route.keys.map((k, i) => [k, match[i + 1] ?? '']));
         const { status, body } = await route.handler(req, await readJson(req), params);
         res.writeHead(status).end(JSON.stringify(body));
         return;
       }
-      throw new HttpError(404, 'NOT_FOUND', 'No such route');
+      throw new HttpError(404, 'INVALID_REQUEST', 'No such route');
     } catch (error) {
-      const e = error instanceof HttpError ? error : new HttpError(500, 'INVALID_REQUEST', 'Internal error');
+      const e = error instanceof HttpError ? error : new HttpError(500, 'INTERNAL_ERROR', 'Internal error');
       if (!(error instanceof HttpError)) console.error(error);
       res.writeHead(e.status).end(JSON.stringify({ error: e.code, message: e.message }));
     }

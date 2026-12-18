@@ -40,11 +40,14 @@ These are **conceptual** contracts: field names, meaning, invariants and errors.
 
 ### 2.1 Message Types and Payloads
 
+This table is the **single event catalogue** for SSCorps (B5-05); other documents link here instead of listing event types. Machine-readable source: `packages/contracts/schemas/envelope.schema.json`.
+
 | Type | Key payload fields | Emitted by → consumed by |
 |---|---|---|
 | `TaskAssigned` | `task_spec_ref`, `assignee_employee_id`, `role_class`, `deadline` | Scheduler → employee |
 | `TaskAccepted` | `attempt_id`, `lease_expires_at` | Employee → scheduler |
 | `ProgressReported` | `step_seq`, `summary` *(agent-reported)*, `percent?` | Employee → AI CEO / Command Center |
+| `StepCompleted` | `attempt_id`, `step_seq`, `checkpoint_id`, `output_refs[]` | Runtime → AI CEO / Command Center (platform-recorded telemetry, B5-05) |
 | `ClarificationRequested` | `question`, `blocking: bool`, `options[]` | Employee → owner / human queue |
 | `ArtifactSubmitted` | `artifact_id`, `artifact_digest`, `evidence_refs[]`, `claim_map_ref?`, `proposed_effects[]` (type, target, full content — covered by the digest), `open_risks[]`, `untested_scope[]` | Maker → scheduler |
 | `ReviewRequested` / `ReviewVerdict` | `artifact_digest`; verdict `{decision: pass\|changes_requested, findings[]}` | Scheduler ↔ senior reviewer |
@@ -109,7 +112,7 @@ Queries (GET) return projections with an `observed` vs `agent_reported` split an
 
 ### 4.4 Durable Execution Engine
 
-- `ClaimTask{worker_id, eligible_roles[], departments[]} → {task, attempt_id, lease_expires_at} | NONE`.
+- `ClaimTask{worker_id, eligible_roles[], departments[], mode: work | effects} → {task, attempt_id, lease_expires_at} | NONE`. `work` claims `READY` tasks. `effects` claims only `EXECUTING_EFFECTS` tasks, is served only to workers whose role allows effect execution, and every dispatch still passes the gateway re-check. `RECONCILING` tasks are never claimed (B5-03). An expired lease or a revoked workload identity returns a task to `READY` **unless** it is in `EXECUTING_EFFECTS` or `RECONCILING`, which it keeps.
 - `Heartbeat{attempt_id} → lease_expires_at | LEASE_LOST`.
 - `CommitStep{attempt_id, step_seq, state_json, state_schema_version, output_refs[], pinned_knowledge[]} → checkpoint_id` (atomic with events + outbox).
 - `RecordSideEffectIntent{attempt_id, step_seq, effect_type, target, idempotency_key, artifact_digest} → side_effect_id` — refused unless the task is in `EXECUTING_EFFECTS` and passing review, independent verification, required assurance clearance and (Tier 4) human approval records all match `artifact_digest` (`APPROVAL_REQUIRED` / `DENIED`). The effect must appear verbatim in the approved artifact's proposed effects.
@@ -174,5 +177,6 @@ Each row realises a `SSC-KNW-001` §18 contract; inputs/outputs/permissions ther
 | `LEGAL_HOLD_ACTIVE` | Erasure or processing paused by `legal_hold` | No |
 | `NOT_FOUND` | Reconciliation lookup found no record at the destination (effect treated as not committed only after human confirmation) | No (human) |
 | `GATE_RECHECK_FAILED` | Gateway re-check at dispatch found state or digest records not matching | No (alert `CISO`) |
+| `INTERNAL_ERROR` | Unexpected server fault; details only in logs, never in the response | No (alert DevOps) |
 
 This table is the **single complete catalogue**; any code used in `SSC-ARC-001`, `SSC-ARC-004`, `SSC-KNW-001` §18 or the runbooks must appear here. Task/execution **states** (e.g. `FAILED`, `ON_HOLD`) are not error codes.

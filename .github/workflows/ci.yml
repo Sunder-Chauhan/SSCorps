@@ -26,6 +26,7 @@ jobs:
           --health-cmd "pg_isready -U sscorps_owner -d sscorps"
           --health-interval 2s --health-timeout 3s --health-retries 30
     env:
+      SSCORPS_ENV: test
       SSCORPS_DATABASE_URL: postgres://sscorps_owner:local-dev-only@127.0.0.1:55432/sscorps
       SSCORPS_CONTROL_DATABASE_URL: postgres://sscorps_control:local-dev-control@127.0.0.1:55432/sscorps
       SSCORPS_RUNTIME_DATABASE_URL: postgres://sscorps_runtime:local-dev-runtime@127.0.0.1:55432/sscorps
@@ -35,6 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -43,8 +45,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: pnpm install --frozen-lockfile
       - run: uv sync --project runtime --locked
-      - name: Secret scan
-        run: node tools/scan-secrets.mjs
+      - name: Secret scan (working tree and full git history)
+        run: node tools/scan-secrets.mjs --history
       - name: Dependency vulnerability audit (npm)
         run: pnpm audit --audit-level high
       - name: Dependency vulnerability audit (Python)

@@ -7,14 +7,15 @@ const ALLOW = new Set([
   'MIT', 'MIT-0', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'BlueOak-1.0.0',
   'CC0-1.0', 'CC-BY-4.0', 'Python-2.0', 'Unlicense', 'PSF-2.0', 'Zlib',
 ]);
-// Reviewed exceptions: package name -> reason (must also be listed in DEPENDENCY-REGISTER.md).
-const EXCEPTIONS = new Map([
-  // MPL-2.0 (file-level copyleft), dev/build-time only, used unmodified, never shipped in SSCorps artifacts.
-  // Status: PENDING CLO REVIEW (architecture/DEPENDENCY-REGISTER.md §3). Remove if CLO rejects.
-  ['lightningcss', 'MPL-2.0 build-only via vite; unmodified'],
-  ['lightningcss-win32-x64-msvc', 'MPL-2.0 build-only via vite; unmodified'],
-  ['postcss-values-parser', 'MPL-2.0 dev-only via madge; unmodified'],
-]);
+// Exceptions: package-name prefix -> the exact licence it is excepted for. An exception never widens to
+// another licence. Status PENDING CLO REVIEW (architecture/DEPENDENCY-REGISTER.md §3): while any exception is
+// pending, the gate reports CONDITIONAL, never PASS — a maker cannot clear a CLO decision.
+const EXCEPTIONS = [
+  { prefix: 'lightningcss', licence: 'MPL-2.0', status: 'PENDING_CLO', reason: 'build-only via vite (all platform binaries); unmodified' },
+  { prefix: 'postcss-values-parser', licence: 'MPL-2.0', status: 'PENDING_CLO', reason: 'dev-only via madge; unmodified' },
+];
+const exceptionFor = (name, licence) => EXCEPTIONS.find((e) => (name === e.prefix || name.startsWith(e.prefix + '-')) && licence === e.licence);
+const usedExceptions = new Set();
 // First-party packages are not third-party dependencies.
 const FIRST_PARTY = new Set(['sscorps-runtime']);
 
@@ -40,7 +41,8 @@ const npm = JSON.parse(execFileSync('pnpm', ['licenses', 'list', '--json'], { en
 for (const [licence, pkgs] of Object.entries(npm)) {
   for (const pkg of pkgs) {
     count++;
-    if (EXCEPTIONS.has(pkg.name)) continue;
+    const ex = exceptionFor(pkg.name, licence);
+    if (ex) { usedExceptions.add(`${pkg.name} (${ex.licence}, ${ex.status})`); continue; }
     if (!normalise(licence).every((l) => ALLOW.has(l))) failures.push(`npm ${pkg.name}@${pkg.versions?.join(',') ?? '?'}: ${licence}`);
   }
 }
@@ -61,7 +63,8 @@ const pyPkgs = JSON.parse(execFileSync('uv', ['run', '--project', 'runtime', 'py
 for (const pkg of pyPkgs) {
   if (FIRST_PARTY.has(pkg.name)) continue;
   count++;
-  if (EXCEPTIONS.has(pkg.name)) continue;
+  const ex = exceptionFor(pkg.name, pkg.license);
+  if (ex) { usedExceptions.add(`${pkg.name} (${ex.licence}, ${ex.status})`); continue; }
   if (!normalise(pkg.license).every((l) => ALLOW.has(l))) failures.push(`python ${pkg.name}==${pkg.version}: ${pkg.license || 'UNKNOWN'}`);
 }
 
@@ -69,4 +72,9 @@ if (failures.length) {
   console.error(`Licence gate FAILED (${failures.length} of ${count} packages):\n  ${failures.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`Licence gate passed: ${count} third-party packages (${EXCEPTIONS.size} documented exceptions pending CLO review).`);
+const pending = [...usedExceptions].filter((e) => e.includes('PENDING_CLO'));
+if (pending.length) {
+  console.log(`Licence gate CONDITIONAL: ${count} third-party packages; ${pending.length} rely on exceptions PENDING CLO REVIEW:\n  ${pending.join('\n  ')}`);
+} else {
+  console.log(`Licence gate PASS: ${count} third-party packages.`);
+}

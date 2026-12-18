@@ -24,6 +24,10 @@ describe('control-plane http', () => {
   it('returns catalogue error codes for unknown routes', async () => {
     const res = await fetch(`${base}/nope`);
     expect(res.status).toBe(404);
-    expect(await res.json()).toMatchObject({ error: 'NOT_FOUND' });
+    expect(await res.json()).toMatchObject({ error: 'INVALID_REQUEST' });
+  });
+  it('rejects malformed URIs with 400, not 500', async () => {
+    const res = await fetch(`${base}/%E0%A4%A`);
+    expect(res.status).toBe(400);
   });
 });

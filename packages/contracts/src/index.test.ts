@@ -1,11 +1,17 @@
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { allowedTransition, holdReleaseTarget, isErrorCode, TASK_STATES, validateEnvelope, validateTokenClaims } from './index.ts';
+import {
+  allowedTransition, canonicalErrorCode, checkEnvelope, checkTokenClaims, holdReleaseTarget, TASK_STATES,
+  validateEnvelope, type Actor, type PrincipalKind,
+} from './index.ts';
 
 const baseEnvelope = () => ({
   message_id: randomUUID(),
   message_type: 'TaskAssigned',
   schema_version: '1.0.0',
+  tenant_id: randomUUID(),
+  project_id: randomUUID(),
   correlation_id: randomUUID(),
   sender: { kind: 'system', id: 'scheduler' },
   recipient: { kind: 'employee', id: 'eng-backend-01' },
@@ -15,19 +21,42 @@ const baseEnvelope = () => ({
   created_at: new Date().toISOString(),
 });
 
+const baseToken = () => {
+  const iat = Math.floor(Date.now() / 1000);
+  return {
+    token_id: randomUUID(), iss: 'control-plane', aud: ['model-gateway'], sub: 'eng-maker-01', spec_version: 1,
+    task_id: randomUUID(), attempt_id: randomUUID(), tenant_id: randomUUID(), project_ids: [randomUUID()],
+    department_id: 'engineering', ai_tier: 1, allowed_tools: [], allowed_model_classes: ['standard'],
+    budget_reservation_id: randomUUID(), data_classification_ceiling: 'internal', residency_policy: 'any', iat, exp: iat + 900,
+  };
+};
+
 describe('envelope schema', () => {
   it('accepts a valid envelope', () => {
-    expect(validateEnvelope(baseEnvelope())).toEqual({ ok: true, errors: [] });
+    expect(checkEnvelope(baseEnvelope())).toEqual({ ok: true, errors: [] });
+    expect(validateEnvelope(baseEnvelope())).toBe(true);
   });
   it('rejects free-text recipients and unknown fields', () => {
-    const bad = { ...baseEnvelope(), recipient: { kind: 'email', id: 'x@y' }, extra: 1 };
-    expect(validateEnvelope(bad).ok).toBe(false);
+    expect(checkEnvelope({ ...baseEnvelope(), recipient: { kind: 'email', id: 'x@y' }, extra: 1 }).ok).toBe(false);
+  });
+  it('requires tenant and project for project work, not for a global emergency stop', () => {
+    const { tenant_id: _t, project_id: _p, ...noScope } = baseEnvelope();
+    expect(checkEnvelope(noScope).ok).toBe(false);
+    expect(checkEnvelope({ ...noScope, message_type: 'EmergencyStopActivated' }).ok).toBe(true);
   });
 });
 
-describe('capability token claims', () => {
-  it('rejects wildcard roles and missing scope', () => {
-    expect(validateTokenClaims({ sub: 'x', role: 'admin' }).ok).toBe(false);
+describe('capability token claims (SSC-ARC-003 §4.1)', () => {
+  it('accepts a 15-minute token', () => expect(checkTokenClaims(baseToken()).ok).toBe(true));
+  it('rejects a lifetime over 15 minutes or non-positive', () => {
+    const t = baseToken();
+    expect(checkTokenClaims({ ...t, exp: t.iat + 901 }).ok).toBe(false);
+    expect(checkTokenClaims({ ...t, exp: t.iat }).ok).toBe(false);
+  });
+  it('rejects unknown audiences and missing scope', () => {
+    expect(checkTokenClaims({ ...baseToken(), aud: ['anything'] }).ok).toBe(false);
+    const { project_ids: _p, ...noProjects } = baseToken();
+    expect(checkTokenClaims(noProjects).ok).toBe(false);
   });
 });
 
@@ -50,27 +79,74 @@ describe('task state machine', () => {
     expect(allowedTransition('COMPLETED', 'READY', 'human')).toBeUndefined();
     expect(allowedTransition('CANCELLED', 'ON_HOLD', 'human')).toBeUndefined();
   });
+  it('B5-06: an AI cannot resume a human or emergency-stop pause; unknown origin fails closed', () => {
+    expect(allowedTransition('PAUSED', 'READY', 'ai', { pausedByKind: 'human' })).toBeUndefined();
+    expect(allowedTransition('PAUSED', 'READY', 'ai', { pausedByKind: 'system' })).toBeUndefined();
+    expect(allowedTransition('PAUSED', 'READY', 'ai')).toBeUndefined();
+    expect(allowedTransition('PAUSED', 'READY', 'ai', { pausedByKind: 'employee' })).toBeDefined();
+    expect(allowedTransition('PAUSED', 'READY', 'human', { pausedByKind: 'human' })).toBeDefined();
+  });
+  it('B5-14: a human may fail a RECONCILING task; nobody else may', () => {
+    expect(allowedTransition('RECONCILING', 'FAILED', 'human')).toBeDefined();
+    expect(allowedTransition('RECONCILING', 'FAILED', 'system')).toBeUndefined();
+  });
 });
 
-describe('hold release mapping', () => {
+describe('hold release (B5-08, B5-16)', () => {
+  it('maps every non-terminal pre-hold state to exactly one target', () => {
+    for (const s of TASK_STATES) {
+      if (s === 'ON_HOLD' || s === 'COMPLETED' || s === 'CANCELLED') continue;
+      expect(holdReleaseTarget(s, false, 'human'), s).toBeDefined();
+    }
+  });
   it('restores the mapped pre-hold state', () => {
-    expect(holdReleaseTarget('PAUSED', false)).toBe('PAUSED');
-    expect(holdReleaseTarget('FAILED', true)).toBe('FAILED');
-    expect(holdReleaseTarget('IN_VERIFICATION', false)).toBe('IN_REVIEW');
-    expect(holdReleaseTarget('EXECUTING_EFFECTS', true)).toBe('EXECUTING_EFFECTS');
+    expect(holdReleaseTarget('PLANNED', false, 'human')).toBe('PLANNED');
+    expect(holdReleaseTarget('PAUSED', false, 'human')).toBe('PAUSED');
+    expect(holdReleaseTarget('IN_VERIFICATION', false, 'human')).toBe('IN_REVIEW');
+    expect(holdReleaseTarget('EXECUTING_EFFECTS', true, 'human')).toBe('EXECUTING_EFFECTS');
   });
-  it('refuses to send a task that dispatched effects back to READY or IN_REVIEW', () => {
-    expect(holdReleaseTarget('RUNNING', true)).toBeUndefined();
-    expect(holdReleaseTarget('IN_VERIFICATION', true)).toBeUndefined();
+  it('refuses non-human releases', () => {
+    expect(holdReleaseTarget('READY', false, 'ai')).toBeUndefined();
+    expect(holdReleaseTarget('READY', false, 'system')).toBeUndefined();
   });
-  it('never stores ON_HOLD as a pre-hold state', () => {
-    expect(holdReleaseTarget('ON_HOLD', false)).toBeUndefined();
+  it('never sends a task that dispatched effects back to READY or IN_REVIEW', () => {
+    expect(holdReleaseTarget('RUNNING', true, 'human')).toBeUndefined();
+    expect(holdReleaseTarget('IN_VERIFICATION', true, 'human')).toBeUndefined();
+    expect(holdReleaseTarget('ON_HOLD', false, 'human')).toBeUndefined();
   });
 });
 
 describe('error catalogue', () => {
-  it('contains the gateway re-check code', () => {
-    expect(isErrorCode('GATE_RECHECK_FAILED')).toBe(true);
-    expect(isErrorCode('MADE_UP')).toBe(false);
+  it('resolves canonical codes and aliases', () => {
+    expect(canonicalErrorCode('GATE_RECHECK_FAILED')).toBe('GATE_RECHECK_FAILED');
+    expect(canonicalErrorCode('REQUIRE_APPROVAL')).toBe('APPROVAL_REQUIRED');
+    expect(canonicalErrorCode('INDEPENDENCE_VIOLATION')).toBe('SEPARATION_VIOLATION');
+    expect(canonicalErrorCode('MADE_UP')).toBeUndefined();
+  });
+});
+
+describe('TypeScript / Python parity', () => {
+  it('both implementations decide every transition and release identically', () => {
+    const actors: Actor[] = ['system', 'human', 'ai'];
+    const paused: (PrincipalKind | undefined)[] = [undefined, 'human', 'employee', 'system'];
+    const ts: string[] = [];
+    for (const from of TASK_STATES) for (const to of TASK_STATES) for (const a of actors) for (const p of paused) {
+      ts.push(`${from}>${to}:${a}:${p ?? '-'}=${allowedTransition(from, to, a, p ? { pausedByKind: p } : {}) ? 1 : 0}`);
+    }
+    for (const s of TASK_STATES) for (const d of [false, true]) for (const a of actors) ts.push(`H:${s}:${d}:${a}=${holdReleaseTarget(s, d, a) ?? '-'}`);
+    const py = `
+import json
+from sscorps_runtime.contracts import allowed_transition, hold_release_target, state_machine
+S=state_machine()["states"]; A=["system","human","ai"]; P=[None,"human","employee","system"]; out=[]
+for f in S:
+  for t in S:
+    for a in A:
+      for p in P: out.append(f"{f}>{t}:{a}:{p or '-'}={1 if allowed_transition(f,t,a,p) else 0}")
+for s in S:
+  for d in (False, True):
+    for a in A: out.append(f"H:{s}:{str(d).lower()}:{a}={hold_release_target(s,d,a) or '-'}")
+print(json.dumps(out))`;
+    const out = execFileSync('uv', ['run', '--project', 'runtime', 'python', '-c', py], { encoding: 'utf8' });
+    expect(JSON.parse(out)).toEqual(ts);
   });
 });

@@ -9,17 +9,29 @@
 
 ---
 
-## 0. Status (2026-12-18)
+## 0. Status (2026-12-18, updated after `SSC-VAL-P5-001`)
 
-| Item | Document fix | Tests | Independently verified |
+Maker status only. Nothing here is closed until an independent verifier records it.
+
+| Item | Document fix | Tests (maker, passing locally) | Independently verified |
 |---|---|---|---|
-| `B5-01` emergency-stop row | Done (`SSC-ARC-001` §17.3, 22 rows) | Phase 5–6 | No |
-| `B5-06` AI resume of human pause | Done (`SSC-ARC-003` §3 `ResumeTask`, `task.paused_by`) | Phase 6 | No |
-| `B5-08` / `B5-17` pre-hold state | Done (`hold_task` table) | Phase 6 | No |
-| `B5-10` human-only retry | Done (`RetryTask`; `ResumeTask` never from `FAILED`; `ReassignTask` human-only when failed or held) | Phase 6 | No |
-| `B5-15` `RB-13` restore step | Done (`RB-13` step 5) | Restore drill | No |
-| `B5-16` `PLANNED` mapping and wording | Done (`SSC-ARC-001` §11.2) | Phase 6 | No |
-| `B5-02`–`05`, `07`, `09`, `11`–`14`, `18` | Open (`T5` or Phase 6 DDL gate) | — | — |
+| `B5-01` emergency-stop row | Done (`SSC-ARC-001` §17.3, 22 rows) | PDP tests: Phase 6 | No |
+| `B5-02` ledger name/status | Done (`SSC-ARC-001` §12.2, `SSC-ARC-004` §2) | (1) schema enum test, (3) grant test: done (`packages/db/src/security.test.ts`). (2) transition property test: Phase 6 engine | No |
+| `B5-03` lease expiry during effects | Done (`SSC-ARC-003` `ClaimTask` mode, `SSC-ARC-004` §4.2, `SSC-ARC-001` §9.1/§19.2, identity runbook) | Fault-injection tests: Phase 6 engine | No |
+| `B5-04` employee vs spec lifecycle | Done (`SSC-ARC-001` §9.1) | Phase 6 registry | No |
+| `B5-05` `StepCompleted` / single catalogue | Done (`SSC-ARC-003` §2.1) | (2) contract: envelope schema lists it and types are generated (`pnpm contracts:check`). (1) docs event-name check: Phase 6 | No |
+| `B5-06` AI resume of human pause | Done | Contract tests in TS and Python (`allowedTransition` with `pausedByKind`); PDP end-to-end: Phase 6 | No |
+| `B5-07` hybrid site boundary | Done (`SSC-ARC-001` §4.3, `RB-02` step 3a) | Run on the first hybrid site (`CANNOT_VERIFY` until one exists) | No |
+| `B5-08` / `B5-17` pre-hold state | Done (`hold_task`) | Mapping tests done; overlapping-hold test: Phase 6 | No |
+| `B5-09` atomic dispatch re-check | Done (`SSC-ARC-001` §12.3; `exec.begin_dispatch()`) | Concurrency test: Phase 6 engine | No |
+| `B5-10` human-only retry | Done | Contract test (FAILED→READY human only) done; PDP tests: Phase 6 | No |
+| `B5-11` timeouts keep effect states | Done (`SSC-ARC-001` §11.3) | Timeout injection: Phase 6 engine | No |
+| `B5-12` function hardening | Done (migration 0003) | Done: definer ownership, pinned `search_path`, no PUBLIC `EXECUTE`, result functions refused to other roles | No |
+| `B5-13` per-table grants, trusted records | Done (`SSC-ARC-004` §3.4a) | Done: worker cannot write task state, assurance, ledger, idempotency results | No |
+| `B5-14` `NOT_COMMITTED` → `FAILED` | Done (`SSC-ARC-001` §11.2/§12.2) | Contract test (`RECONCILING→FAILED` human only) done; end-to-end: Phase 6 | No |
+| `B5-15` `RB-13` restore step | Done | Restore drill (Phase 8) | No |
+| `B5-16` `PLANNED` mapping | Done | Table-driven mapping test done (TS + Python parity) | No |
+| `B5-18` human resolution needs step-up | Done (migration 0003) | Done: AI principal and stale step-up refused | No |
 
 ## 1. Rules for This Backlog
 

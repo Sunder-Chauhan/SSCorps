@@ -41,7 +41,7 @@ BEGIN
   IF t.state <> 'RUNNING' THEN PERFORM sec.fail('INVALID_REQUEST', 'intents are recorded only while RUNNING'); END IF;
   SELECT * INTO a FROM exec.attempt WHERE id = p_attempt AND task_id = p_task;
   IF NOT FOUND OR a.status <> 'ACTIVE' OR a.lease_expires_at < now() THEN PERFORM sec.fail('LEASE_LOST', 'attempt is not the active lease'); END IF;
-  IF sec.principal_kind() IS DISTINCT FROM 'employee' OR sec.principal_id() IS DISTINCT FROM a.employee_id THEN
+  IF sec.actor_kind() IS DISTINCT FROM 'employee' OR sec.actor_id() IS DISTINCT FROM a.employee_id THEN
     PERFORM sec.fail('DENIED', 'only the leasing employee may record intents');
   END IF;
   IF length(p_effect_type) > 100 OR length(p_target) > 500 OR octet_length(p_payload::text) > 65536 THEN
@@ -134,10 +134,10 @@ BEGIN
   IF e.status <> 'UNKNOWN' THEN PERFORM sec.fail('INVALID_REQUEST', 'only UNKNOWN effects are resolved by humans'); END IF;
   UPDATE exec.side_effect
      SET status = CASE p_resolution WHEN 'COMMITTED' THEN 'COMMITTED' ELSE 'FAILED' END,
-         resolved_by = sec.principal_id(), resolution_evidence = left(p_evidence, 2000), updated_at = now()
+         resolved_by = sec.actor_id(), resolution_evidence = left(p_evidence, 2000), updated_at = now()
    WHERE id = e.id RETURNING * INTO e;
   INSERT INTO audit.audit_event (tenant_id, project_id, actor_kind, actor_id, action, subject_type, subject_id, decision, detail)
-  VALUES (e.tenant_id, e.project_id, 'human', sec.principal_id(), 'ResolveSideEffect', 'side_effect', e.id::text, p_resolution,
+  VALUES (e.tenant_id, e.project_id, 'human', sec.actor_id(), 'ResolveSideEffect', 'side_effect', e.id::text, p_resolution,
           jsonb_build_object('evidence', left(p_evidence, 2000)));
   RETURN e;
 END $$;
@@ -152,7 +152,7 @@ BEGIN
     EXECUTE format('ALTER FUNCTION %s OWNER TO sscorps_definer', f);
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
   END LOOP;
-  FOREACH f IN ARRAY ARRAY['sec.tenant_id()','sec.project_id()','sec.principal_kind()','sec.principal_id()',
+  FOREACH f IN ARRAY ARRAY['sec.tenant_id()','sec.project_ids()','sec.actor_kind()','sec.actor_id()',
     'sec.has_fresh_step_up()','sec.in_scope(uuid,uuid)','sec.forbid_mutation()','sec.fail(text,text)',
     'sec.task_blocked(uuid)','exec.verify_stream(uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);

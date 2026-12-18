@@ -90,7 +90,7 @@ Key attributes (all IDs are UUIDs; all times UTC):
 
 1. **Columns, not strings:** isolation keys are typed UUID columns; no `tenant:project` concatenated keys anywhere (`CVE-2026-116575`, `CVE-2026-71433`).
 2. **`ENABLE` + `FORCE ROW LEVEL SECURITY`** on every tenant-scoped table; the table owner role is used only by migrations.
-3. **Context:** each transaction begins with `SET LOCAL app.tenant_id`, `app.project_ids`, `app.actor_id`, `app.actor_role`, `app.department_id`, `app.clearance` derived from the verified session/token (`AuthorizationContextContract`). Missing context ⇒ policies evaluate to no rows (fail closed).
+3. **Context:** each transaction begins with `SET LOCAL app.tenant_id`, `app.project_ids` (comma-separated UUIDs; empty = all projects of the tenant, human console only), `app.actor_id`, `app.actor_kind` (`human|employee|system`), `app.actor_role`, `app.department_id`, `app.clearance` and, for humans, `app.step_up_at`, derived from the verified session/token (`AuthorizationContextContract`). Missing context ⇒ policies evaluate to no rows (fail closed).
 4. **Database roles:**
 
 | Role | Used by | Rights |
@@ -103,6 +103,8 @@ Key attributes (all IDs are UUIDs; all times UTC):
 | `sscorps_audit_ro` | Independent auditors, exports | Read-only, still `RLS` bound |
 
 No application role has `BYPASSRLS` or table ownership.
+
+4a. **Trusted records (B5-13).** The gateway's dispatch re-check trusts only rows the worker cannot write: `work.task` (written only by `sscorps_control`) and the `assurance` tables `review`, `verification_record` (written only by `sscorps_verifier`), `gate_record` (insert-only, maker ≠ decider, human gates need a human with step-up), `hold` and `hold_task` (released only by a human). Their columns are listed in §2; the worker has `SELECT` only on its own task and no access to `assurance`. Runtime grants are per table, never schema-wide.
 
 5. **Separation constraints in the database:** `CHECK`/trigger rules ensure `verifier_id NOT IN (maker_id, senior_reviewer_id)`, `approval_decision.approver_human_id <> requester`, and that an `approval_decision.subject_digest` equals the current subject digest at decision time.
 6. **Verification:** two-tenant negative tests (tenant A context cannot read, count, or vector-match tenant B rows) run in CI for every migration (`SEC-AI-05`, `SSC-SEC-004` §1.3).
@@ -119,7 +121,7 @@ No application role has `BYPASSRLS` or table ownership.
 
 ### 4.2 Recovery Algorithm (worker restart, crash, power loss)
 
-1. Expired leases are detected by any worker during claim; the attempt is marked `ABANDONED` and the task returns to `READY` (or `FAILED` if attempts are exhausted).
+1. Expired leases are detected during claim; the attempt is marked `ABANDONED` and the task returns to `READY` (or `FAILED` if attempts are exhausted) — **unless the task is in `EXECUTING_EFFECTS` or `RECONCILING`, in which case it keeps that state**; `EXECUTING_EFFECTS` is re-claimed only in `ClaimTask` mode `effects`, `RECONCILING` waits for a human (B5-03).
 2. A new attempt loads the latest checkpoint whose `sha256` verifies; steps with `seq ≤ checkpoint.step_seq` are skipped.
 3. Open side effects for the task are processed **before** any new step. If the task was in `EXECUTING_EFFECTS` it resumes there (never `READY`): `INTENT_RECORDED` → dispatched only after the gateway re-checks task state and digest-bound gate records; `DISPATCHED`/`UNKNOWN` → reconcile via `ReconcileSideEffect`, never blindly resent; unresolved → `RECONCILING` (human); definitively `FAILED` → task `FAILED`. Tasks not yet in `EXECUTING_EFFECTS` have no dispatchable intents.
 4. If the latest checkpoint fails integrity: walk back to the previous valid checkpoint **only** if no side effect was committed after it; otherwise stop with `INTEGRITY_FAILURE` + `RECONCILIATION_REQUIRED` and alert `CISO`/`CDO`.

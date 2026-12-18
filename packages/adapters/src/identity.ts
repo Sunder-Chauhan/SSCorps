@@ -2,8 +2,9 @@
 // production; until it is chosen, LocalIdentityAdapter issues HMAC-signed development sessions.
 // AI principals never authenticate here: they use capability tokens (ADR-ARC-007).
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { assertLocalEnvironment } from './environment.ts';
 
-export type HumanRole = 'human_ceo' | 'admin' | 'developer' | 'ciso' | 'clo' | 'cqo';
+export type HumanRole = 'human_ceo' | 'human_admin' | 'developer' | 'ciso' | 'clo' | 'cqo';
 
 export interface HumanPrincipal {
   kind: 'human';
@@ -35,7 +36,7 @@ export class LocalIdentityAdapter implements IdentityAdapter {
   private readonly key: Buffer;
 
   constructor(signingKey: string, env: string | undefined = process.env.SSCORPS_ENV) {
-    if (env === 'production') throw new Error('LocalIdentityAdapter is not permitted in production (OQ-ARC-01 IdP required)');
+    assertLocalEnvironment('LocalIdentityAdapter', 'OQ-ARC-01 IdP', env);
     if (signingKey.length < 32) throw new Error('Session signing key must be at least 32 characters');
     this.key = Buffer.from(signingKey, 'utf8');
   }

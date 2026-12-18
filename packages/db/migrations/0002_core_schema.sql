@@ -4,30 +4,35 @@
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sscorps_definer') THEN
-    CREATE ROLE sscorps_definer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
+    CREATE ROLE sscorps_definer NOLOGIN;
   END IF;
+  ALTER ROLE sscorps_definer NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT;
 END $$;
 
 -- ---------------------------------------------------------------- scope helpers
+-- Session context (SSC-ARC-004 §3.3), always set with SET LOCAL from a verified session or token:
+--   app.tenant_id, app.project_ids (comma-separated UUIDs), app.actor_id, app.actor_kind (human|employee|system),
+--   app.actor_role, app.department_id, app.clearance, app.step_up_at (humans only).
 CREATE SCHEMA IF NOT EXISTS sec;
 REVOKE ALL ON SCHEMA sec FROM PUBLIC;
 
 CREATE FUNCTION sec.tenant_id() RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog AS
 $$ SELECT nullif(current_setting('app.tenant_id', true), '')::uuid $$;
-CREATE FUNCTION sec.project_id() RETURNS uuid LANGUAGE sql STABLE SET search_path = pg_catalog AS
-$$ SELECT nullif(current_setting('app.project_id', true), '')::uuid $$;
-CREATE FUNCTION sec.principal_kind() RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog AS
-$$ SELECT nullif(current_setting('app.principal_kind', true), '') $$;
-CREATE FUNCTION sec.principal_id() RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog AS
-$$ SELECT nullif(current_setting('app.principal_id', true), '') $$;
+CREATE FUNCTION sec.project_ids() RETURNS uuid[] LANGUAGE sql STABLE SET search_path = pg_catalog AS
+$$ SELECT CASE WHEN coalesce(current_setting('app.project_ids', true), '') = '' THEN NULL
+              ELSE string_to_array(current_setting('app.project_ids', true), ',')::uuid[] END $$;
+CREATE FUNCTION sec.actor_kind() RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog AS
+$$ SELECT nullif(current_setting('app.actor_kind', true), '') $$;
+CREATE FUNCTION sec.actor_id() RETURNS text LANGUAGE sql STABLE SET search_path = pg_catalog AS
+$$ SELECT nullif(current_setting('app.actor_id', true), '') $$;
 -- Fresh step-up: a human session that re-authenticated within the last 5 minutes (SSC-ARC-003 §4, B5-18).
-CREATE FUNCTION sec.has_fresh_step_up() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog AS
-$$ SELECT sec.principal_kind() = 'human'
+CREATE FUNCTION sec.has_fresh_step_up() RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, sec AS
+$$ SELECT coalesce(sec.actor_kind() = 'human'
      AND nullif(current_setting('app.step_up_at', true), '') IS NOT NULL
-     AND now() - current_setting('app.step_up_at', true)::timestamptz BETWEEN interval '0' AND interval '5 minutes' $$;
--- Row visible when tenant matches and (no project scope set, or project matches). Missing tenant ⇒ no rows.
+     AND now() - current_setting('app.step_up_at', true)::timestamptz BETWEEN interval '0' AND interval '5 minutes', false) $$;
+-- Row visible when tenant matches and (no project scope set, or project is in scope). Missing tenant ⇒ no rows.
 CREATE FUNCTION sec.in_scope(t uuid, p uuid) RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, sec AS
-$$ SELECT t = sec.tenant_id() AND (sec.project_id() IS NULL OR p IS NULL OR p = sec.project_id()) $$;
+$$ SELECT coalesce(t = sec.tenant_id() AND (sec.project_ids() IS NULL OR p IS NULL OR p = ANY (sec.project_ids())), false) $$;
 
 -- ---------------------------------------------------------------- org (operator-wide registry)
 CREATE TABLE org.department (
@@ -197,7 +202,8 @@ CREATE TABLE exec.side_effect (
   payload jsonb NOT NULL,
   payload_digest text NOT NULL,
   idempotency_key text NOT NULL UNIQUE,
-  status text NOT NULL DEFAULT 'INTENT_RECORDED' CHECK (status IN ('INTENT_RECORDED','DISPATCHED','COMMITTED','FAILED','UNKNOWN','CANCELLED_BEFORE_COMMIT')),
+  -- Single ledger status set (B5-02). COMPENSATED is set only by a separately approved compensation task.
+  status text NOT NULL DEFAULT 'INTENT_RECORDED' CHECK (status IN ('INTENT_RECORDED','DISPATCHED','COMMITTED','FAILED','UNKNOWN','CANCELLED_BEFORE_COMMIT','COMPENSATED')),
   dispatched_digest text,
   external_ref text,
   resolved_by text,

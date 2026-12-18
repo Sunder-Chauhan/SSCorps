@@ -7,8 +7,10 @@ DECLARE r text;
 BEGIN
   FOREACH r IN ARRAY ARRAY['sscorps_control','sscorps_runtime','sscorps_gateway','sscorps_verifier','sscorps_audit_ro'] LOOP
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN
-      EXECUTE format('CREATE ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS', r);
+      EXECUTE format('CREATE ROLE %I NOLOGIN', r);
     END IF;
+    -- Always reset attributes: a pre-existing role must not keep SUPERUSER, BYPASSRLS or LOGIN (VER-P5-011).
+    EXECUTE format('ALTER ROLE %I NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT', r);
   END LOOP;
 END $$;
 

@@ -3,7 +3,7 @@
 **Document ID:** SSC-INT-001  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Phase 5 deliverable — ready for Human CEO approval with M4 (not approved)
+**Status:** Maker draft — pending senior review, independent verification and assurance gate (Phase 5 / `M4`, not approved)
 
 Every AI coding tool used on SSCorps reads the same binding rules. [CLAUDE.md](../../CLAUDE.md) is the single source; the other files only point to it, so the rules never drift apart.
 
@@ -14,7 +14,7 @@ Every AI coding tool used on SSCorps reads the same binding rules. [CLAUDE.md](.
 | OpenCode | `AGENTS.md` | OpenCode reads `AGENTS.md` as project rules | `CANNOT_VERIFY` (tool not run here) |
 | Cursor | `.cursor/rules/sscorps.mdc` | Project rule with `alwaysApply: true` | `CANNOT_VERIFY` (tool not run here) |
 | Gemini CLI | `GEMINI.md` | Gemini CLI reads `GEMINI.md` context files | `CANNOT_VERIFY` (tool not run here) |
-| Antigravity | `GEMINI.md`, `AGENTS.md` | Assumed to read the Gemini/agents context files; confirm when first used | `SUSPECTED` (assumption, documented and reversible) |
+| Antigravity | `GEMINI.md`, `AGENTS.md` | Assumption (no evidence gathered): reads the Gemini/agents context files; confirm when first used | `CANNOT_VERIFY` |
 | ChatGPT | none in repo | Paste the block below into the Project instructions | Manual |
 
 ## ChatGPT project instructions

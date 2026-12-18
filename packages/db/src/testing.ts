@@ -1,7 +1,7 @@
 // Test fixtures for database-backed tests. Seeding uses the owner connection; assertions use the
 // application roles so that grants and RLS are what is actually tested.
 import { randomUUID } from 'node:crypto';
-import pg from 'pg';
+import type pg from 'pg';
 import { createPool, withScope, type Scope } from './index.ts';
 
 export const DB_URL = process.env.SSCORPS_DATABASE_URL;
@@ -37,8 +37,8 @@ export async function seedFixture(owner: pg.Pool, state = 'READY'): Promise<Fixt
   return { tenantId, projectId, directiveId, taskId };
 }
 
-export function scope(f: Fixture, principalKind: Scope['principalKind'] = 'system', principalId = 'test', stepUpAt?: Date): Scope {
-  const s: Scope = { tenantId: f.tenantId, projectId: f.projectId, principalKind, principalId };
+export function scope(f: Fixture, actorKind: Scope['actorKind'] = 'system', actorId = 'test', stepUpAt?: Date): Scope {
+  const s: Scope = { tenantId: f.tenantId, projectIds: [f.projectId], actorKind, actorId };
   if (stepUpAt) s.stepUpAt = stepUpAt;
   return s;
 }

@@ -3,7 +3,7 @@
 **Document ID:** SSC-ARC-006  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Phase 5 deliverable — ready for Human CEO approval with M4 (not approved). §3 exceptions pending `CLO` review.  
+**Status:** Maker draft — pending senior review, independent verification and assurance gate (Phase 5 / `M4`, not approved). §3 exceptions pending `CLO` review.  
 **Enforced by:** `pnpm licences` ([tools/check-licences.mjs](../tools/check-licences.mjs)), run in CI on every pull request.
 
 This register applies the licence rules of the open-source research ([SSC-RES-001](../research/README.md)) to the code dependencies that Phase 5 introduces. Every direct dependency was checked against registry metadata (`npm view <pkg> license`, PyPI JSON API) on 2026-12-18 before installation. Versions are pinned exactly.
@@ -42,8 +42,8 @@ The control plane HTTP layer uses `node:http` and capability tokens use `node:cr
 
 | Package | Version | Licence | Why |
 |---|---|---|---|
-| `pydantic` | 2.14.4 | MIT | Typed runtime models (ADR-ARC-014) |
-| `pg8000` | 1.31.8 | BSD-3-Clause | Pure-Python PostgreSQL driver (no native build on Windows) |
+| `pydantic` | 2.14.4 | MIT | Models generated from the shared JSON Schemas (`sscorps_runtime/generated.py`, ADR-ARC-014) |
+| `pg8000` | 1.31.8 | BSD-3-Clause | Pure-Python PostgreSQL driver for the worker, gateway and verifier (Phase 6) |
 | `jsonschema` | 4.26.0 | MIT | Validates messages against the same JSON Schemas as TypeScript |
 | `pytest` (dev) | 9.2.0 | MIT | Tests |
 | `ruff` (dev) | 0.17.8 | MIT | Lint gate |
@@ -61,10 +61,10 @@ The control plane HTTP layer uses `node:http` and capability tokens use `node:cr
 
 | Package | Licence | Pulled in by | Use | Maker assessment |
 |---|---|---|---|---|
-| `lightningcss`, `lightningcss-win32-x64-msvc` | MPL-2.0 | `vite` | Build-time CSS processing | Used unmodified, build-time only, not shipped inside SSCorps artifacts. MPL-2.0 obligations attach to modified MPL files only. |
+| `lightningcss` and every platform binary `lightningcss-*` (e.g. `-win32-x64-msvc`, `-linux-x64-gnu`) | MPL-2.0 | `vite` | Build-time CSS processing | Used unmodified, build-time only, not shipped inside SSCorps artifacts. MPL-2.0 obligations attach to modified MPL files only. |
 | `postcss-values-parser` | MPL-2.0 | `madge` | Dev-time circular-import scan | Used unmodified, dev-time only, never shipped. |
 
-These are allowlisted in the licence gate so CI can run, and each one is marked `PENDING CLO REVIEW` in the gate's source. A maker cannot clear a `CLO` decision: if `CLO` rejects an exception, remove it from the gate. The build will then fail until the dependency is replaced (for example, a Vite configuration without `lightningcss`, or a different cycle checker).
+Each exception is bound to its package-name prefix **and** to MPL-2.0 exactly, so it can never cover a different licence. While any exception is pending, the gate reports **`CONDITIONAL`**, not `PASS`: CI can run, but the licence position is not cleared, and no milestone that relies on these packages can be put forward as licence-clean until `CLO` records a decision. A maker cannot clear a `CLO` decision: if `CLO` rejects an exception, remove it from the gate. The build will then fail until the dependency is replaced (for example, a Vite configuration without `lightningcss`, or a different cycle checker).
 
 ## 4. Transitive totals (2026-12-18)
 

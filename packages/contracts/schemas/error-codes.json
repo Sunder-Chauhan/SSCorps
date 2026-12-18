@@ -1,5 +1,5 @@
 {
-  "$comment": "Normalized error catalogue (SSC-ARC-003 §6). retry: gateway = retried by gateway, step = retried at step level, none = not retried.",
+  "$comment": "Normalized error catalogue (SSC-ARC-003 §6). retry: gateway = retried by gateway, step = retried at step level, none = not retried. aliases map alternative names used in SSC-ARC-003 §6 to their canonical code.",
   "codes": {
     "DENIED": "none",
     "APPROVAL_REQUIRED": "none",
@@ -29,6 +29,11 @@
     "CONFLICT_HOLD": "none",
     "LEGAL_HOLD_ACTIVE": "none",
     "NOT_FOUND": "none",
-    "GATE_RECHECK_FAILED": "none"
+    "GATE_RECHECK_FAILED": "none",
+    "INTERNAL_ERROR": "none"
+  },
+  "aliases": {
+    "REQUIRE_APPROVAL": "APPROVAL_REQUIRED",
+    "INDEPENDENCE_VIOLATION": "SEPARATION_VIOLATION"
   }
 }

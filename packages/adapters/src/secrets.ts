@@ -1,6 +1,8 @@
 // SecretAdapter (ADR-ARC-008 / OQ-ARC-05). Only the gateway and control plane hold secrets.
 // The production vault is an open decision; LocalSecretAdapter is for local development only
-// and refuses to start when SSCORPS_ENV is 'production'.
+// and runs only when SSCORPS_ENV is 'development' or 'test'.
+import { assertLocalEnvironment } from './environment.ts';
+
 export interface SecretAdapter {
   /** Returns the secret value or throws; values are never logged. */
   get(name: string): Promise<string>;
@@ -10,7 +12,7 @@ export class LocalSecretAdapter implements SecretAdapter {
   private readonly values: ReadonlyMap<string, string>;
 
   constructor(values: Record<string, string>, env: string | undefined = process.env.SSCORPS_ENV) {
-    if (env === 'production') throw new Error('LocalSecretAdapter is not permitted in production (OQ-ARC-05 vault required)');
+    assertLocalEnvironment('LocalSecretAdapter', 'OQ-ARC-05 vault', env);
     this.values = new Map(Object.entries(values));
   }
 

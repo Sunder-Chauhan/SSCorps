@@ -25,7 +25,9 @@
     "test:runtime": "uv run --project runtime pytest runtime/tests -q",
     "lint:runtime": "uv run --project runtime ruff check runtime",
     "secrets": "node tools/scan-secrets.mjs",
-    "check": "pnpm docs:check && pnpm secrets && pnpm licences && pnpm typecheck && pnpm lint && pnpm lint:runtime && pnpm cycles && pnpm dup && pnpm knip && pnpm test && pnpm test:runtime"
+    "check": "pnpm docs:check && pnpm secrets && pnpm contracts:check && pnpm licences && pnpm typecheck && pnpm lint && pnpm lint:runtime && pnpm cycles && pnpm dup && pnpm knip && pnpm test && pnpm test:runtime",
+    "contracts:gen": "node tools/gen-contracts.mjs",
+    "contracts:check": "node tools/gen-contracts.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -27,8 +27,8 @@ describe('LocalIdentityAdapter', () => {
     expect(principal && hasFreshStepUp(principal, new Date('2026-12-18T00:04:00Z'))).toBe(true);
     expect(principal && hasFreshStepUp(principal, new Date('2026-12-18T00:06:00Z'))).toBe(false);
   });
-  it('refuses production and weak keys', () => {
-    expect(() => new LocalIdentityAdapter(KEY, 'production')).toThrow();
+  it('runs only in an allow-listed local environment and refuses weak keys', () => {
+    for (const env of ['production', 'Production', 'prod', 'staging', '']) expect(() => new LocalIdentityAdapter(KEY, env)).toThrow();
     expect(() => new LocalIdentityAdapter('short', 'development')).toThrow();
   });
 });
@@ -38,6 +38,6 @@ describe('LocalSecretAdapter', () => {
     const secrets = new LocalSecretAdapter({ MODEL_KEY: 'x' }, 'development');
     expect(await secrets.get('MODEL_KEY')).toBe('x');
     await expect(secrets.get('NOPE')).rejects.toThrow();
-    expect(() => new LocalSecretAdapter({}, 'production')).toThrow();
+    for (const env of ['production', 'prod', 'staging', '']) expect(() => new LocalSecretAdapter({}, env)).toThrow();
   });
 });
