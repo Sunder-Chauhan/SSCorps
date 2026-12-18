@@ -89,7 +89,7 @@ flowchart LR
 | **Z0 — Public / Browser** | Command Center SPA, any user device | Untrusted | Only authenticated HTTPS to the Control Plane; no secrets, no direct DB/model/tool access; CSP + CSRF tokens (`SSC-SEC-003`). |
 | **Z1 — Control Plane** | TS API, PDP, approval/hold services, scheduler, registry | Trusted service | Authenticates humans via OIDC; mints capability tokens; only zone allowed to record human approvals. |
 | **Z2a — Worker processes** | `worker` role: LLM-directed AI employees, memory/retrieval/Humanizer adapters | **Semi-trusted** (runs LLM-directed logic) | Own workload identity; acts only with a capability token; DB role `sscorps_runtime` without `BYPASSRLS`; **no vault access; network egress only to the gateway service, control plane, PostgreSQL, the OTel collector (OTLP) and object storage via pre-signed task-scoped URLs**. |
-| **Z2b — Gateway processes** | `gateway` role: Model Gateway, Tool Gateway, MCP client manager | Trusted service (deterministic code, no LLM-directed control flow) | Separate process/container and workload identity; sole holder of vault read for provider/tool credentials; sole egress to model providers and registered tool destinations; verifies capability token on every call. |
+| **Z2b — Gateway processes** | `gateway` role: Model Gateway, Tool Gateway, MCP client manager | Trusted service (deterministic code, no LLM-directed control flow) | Separate process/container and workload identity; sole holder of vault read for provider/tool credentials; sole egress to model providers and registered tool destinations; DB role `sscorps_gateway` (sole writer of side-effect results); verifies capability token on every call. |
 | **Z3 — Verifier Pool** | `verifier` role: independent verifier workers | Trusted for verdicts only | Separate process, workload identity, queue and DB role `sscorps_verifier`; calls models/tools only through Z2b with verifier tokens; cannot read maker working memory or checkpoints; cannot write maker artifacts. |
 | **Z4 — Sandbox** | Code execution, file parsing, MCP servers with filesystem/shell | **Untrusted** | No network by default; ephemeral filesystem; resource caps; **fail closed — never host fallback** (`CVE-2026-2275` lesson). |
 | **Z5 — Data** | PostgreSQL, object storage, backups | Crown jewels | Private network only; TLS; encryption at rest; app roles subject to `FORCE RLS`; migration role used only by CI with approval. |
@@ -157,6 +157,8 @@ flowchart TB
     WRK -->|"pre-signed URL"| OBJ
     WRK -->|"OTLP"| OTC
     MGW -->|"OTLP"| OTC
+    MGW -->|"role sscorps_gateway, RLS"| PG
+    TGW -->|"role sscorps_gateway, RLS"| PG
     VER -->|"OTLP"| OTC
     OTC --> PG
 ```
@@ -359,15 +361,18 @@ stateDiagram-v2
     EXECUTING_EFFECTS --> FAILED: Effect definitively FAILED - no auto-retry
     EXECUTING_EFFECTS --> EXECUTING_EFFECTS: Lease lost - new attempt resumes here
     IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold (any non-terminal state)
-    ON_HOLD --> READY: Hold released by accountable human or Human CEO
-    FAILED --> READY: Human/owner retry
+    ON_HOLD --> READY: Released (human), held before EXECUTING_EFFECTS
+    ON_HOLD --> EXECUTING_EFFECTS: Released (human), held during effects - gateway re-check
+    ON_HOLD --> RECONCILING: Released (human), held during reconciliation
+    ON_HOLD --> CANCELLED: Hold upheld
+    FAILED --> READY: Human retry, only if no effect was ever dispatched
     FAILED --> CANCELLED
     COMPLETED --> [*]
     CANCELLED --> [*]
 ```
 
 Rules not drawn as arrows (to keep the diagram readable):
-- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). Release returns the task to `READY`; verification and approvals must then be re-run if the digest changed.
+- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task records its pre-hold state. Release (human-only) returns a task held **before** `EXECUTING_EFFECTS` to `READY`, so review, verification and approvals re-run if the digest changed. A task held **in** `EXECUTING_EFFECTS` or `RECONCILING` returns to that state, never to `READY`: the maker pipeline is not re-run after effects were committed, and every remaining dispatch passes the gateway re-check (§12.3). `FAILED → READY` is a human decision allowed only when no effect of the task was ever dispatched; otherwise the task is `CANCELLED` and any retry is a new, separately approved task.
 - **Cancellation:** any non-terminal state → `CANCELLED` on `CancelTask` or rejection (human or owning executive per `SSC-GOV-002`). In `EXECUTING_EFFECTS`, already `COMMITTED` effects are not undone automatically; compensation needs its own approved task.
 - **Emergency stop:** `global_state = PAUSED/STOPPED` moves `READY`/`RUNNING` tasks to `PAUSED`; lifting a global stop is Human CEO only.
 - **`RECONCILING`** is used only for effects in state `UNKNOWN`; `WAITING_APPROVAL` is used only for budget, scope and tool requests raised in `RUNNING`. Resolution is human-only in both.
@@ -410,7 +415,7 @@ Full entity model, relationships, `RLS` design and recovery algorithms are in [D
 0. **External effects are never dispatched from `RUNNING`.** During `RUNNING` an employee may only *propose* effects: each proposed effect (type, target, full content, schedule) is part of the submitted artifact and therefore covered by its digest. Dispatch happens only in state `EXECUTING_EFFECTS`, which is reachable solely after senior review, a passing independent verification record, the required `CISO`/`CLO`/`CQO` assurance clearance **and** (for Tier 4) human approval — all bound to the **same** artifact digest. Internal writes (`write_internal` tools) are not external effects.
 1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**; the intent is written only through the SECURITY DEFINER function `exec.record_side_effect_intent()` (the `sscorps_runtime` role has no direct `INSERT`/`UPDATE` on `exec.side_effect`), which refuses it unless the task is in `EXECUTING_EFFECTS` and the verification, clearance and approval records match the current artifact digest.
 2. The Tool Gateway (Z2b) **re-checks** task state and the digest-bound verification, clearance and approval records itself before dispatch (it never trusts the worker's claim), then dispatches the effect passing the idempotency key to the external system where supported.
-3. The result is recorded as `COMMITTED` (with external reference) or `FAILED`.
+3. The **gateway** (role `sscorps_gateway`, never the worker) records the result as `COMMITTED` (with external reference), `FAILED` or `UNKNOWN`.
 4. **After a crash**, a task already in `EXECUTING_EFFECTS` is resumed **in `EXECUTING_EFFECTS`** by a new attempt; it never returns to `READY`/`RUNNING`, so the maker pipeline is not re-run after effects were committed. `INTENT_RECORDED` effects may be dispatched only after the gateway re-check in step 2. For a side effect left in `DISPATCHED`/`UNKNOWN`, the runtime **does not resend**; it runs the integration's reconciliation query (look up by idempotency key / external reference). If the integration cannot be queried, the task goes to `RECONCILING` for a human; a definitively `FAILED` effect moves the task to `FAILED` (a retry is a new, separately approved task).
 
 ```mermaid

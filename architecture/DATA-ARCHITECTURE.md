@@ -96,7 +96,8 @@ Key attributes (all IDs are UUIDs; all times UTC):
 |---|---|---|
 | `sscorps_migrator` | CI migration job (approved) | DDL only; never used at runtime |
 | `sscorps_control` | Control plane | DML on `org`, `iam`, `work`, `assurance` decisions, `finops` budgets; subject to `RLS` |
-| `sscorps_runtime` | Agent workers | DML on `exec` **except** `exec.side_effect` (written only via SECURITY DEFINER functions `exec.record_side_effect_intent()` / `exec.record_side_effect_result()`, which enforce task state and digest records), `knowledge` (proposals, chunks), `telemetry`, insert-only `audit`; **no** access to approval decision tables or `knowledge.private_provenance` |
+| `sscorps_runtime` | Agent workers | DML on `exec` **except** `exec.side_effect` (intents written only via the SECURITY DEFINER function `exec.record_side_effect_intent()`; **no** `EXECUTE` on `exec.record_side_effect_result()`, which enforce task state and digest records), `knowledge` (proposals, chunks), `telemetry`, insert-only `audit`; **no** access to approval decision tables or `knowledge.private_provenance` |
+| `sscorps_gateway` | Model / Tool Gateway (Z2b) | Read task state, `side_effect` and `assurance` gate records needed for the dispatch re-check; sole `EXECUTE` on `exec.record_side_effect_result()`; insert `finops` usage records and `telemetry` call records; no access to maker working state or `knowledge.private_provenance`; subject to `RLS` |
 | `sscorps_verifier` | Verifier pool | Read artifacts/evidence; insert `verification_record`; no access to maker working state |
 | `sscorps_audit_ro` | Independent auditors, exports | Read-only, still `RLS` bound |
 

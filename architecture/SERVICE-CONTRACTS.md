@@ -99,7 +99,7 @@ Queries (GET) return projections with an `observed` vs `agent_reported` split an
 
 ### 4.3 Tool Gateway
 
-- `InvokeTool{tool_id, tool_version, arguments, idempotency_key, side_effect_intent_id?} → {result | error, output_digest, duration_ms}`.
+- `InvokeTool{tool_id, tool_version, arguments, idempotency_key, side_effect_intent_id?} → {result | error, output_digest, duration_ms}`. When `side_effect_intent_id` is set, the gateway first re-checks task state (`EXECUTING_EFFECTS`), the intent and the digest-bound review, verification, clearance and approval records, failing with `GATE_RECHECK_FAILED` otherwise; it alone records the result (`COMMITTED`/`FAILED`/`UNKNOWN`) via `exec.record_side_effect_result()` — workers cannot.
 - `ReconcileSideEffect{side_effect_id} → COMMITTED{external_ref} | NOT_FOUND | UNKNOWN`.
 - `RegisterTool{definition}` (control plane only; `CISO`/`CLO` approval recorded).
 

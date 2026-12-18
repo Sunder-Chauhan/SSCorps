@@ -65,3 +65,16 @@
 | Partials 006/007/009/012/016 | Spec-change arrow in the employee lifecycle; `NOT_FOUND` added to the catalogue; `ConsentRecorded` and `ExecutionResumed` events added; `PLAN` hold, gate-record relation and OTel in the diagrams; `RB-08` resumption past committed effects is now a human decision. | `SSC-ARC-001` §4, §9.1; `SSC-ARC-003` §2.1, §6; `SSC-ARC-004` §2; `RB-08` |
 
 Maker self-check: docs checker reports 0 broken links, 64 unique IDs, 16 Mermaid blocks; the only unresolved reference is still the example `SSC-SOP-ENG-001`. Mermaid rendering is `CANNOT_VERIFY`.
+
+---
+
+## 5. Round 3 — Response to Final Review (`SSC-VAL-P24-004`, HEAD `31a189e`)
+
+**Stance:** maker changes for the two M3 blockers; not independently re-verified. The seven Low findings are **tracked into Phase 5** without change, as the final review recommended.
+
+| Finding | Change made | Where |
+|---|---|---|
+| `VER-P34F-001` | Hold release returns the task to its pre-hold state. A task held in `EXECUTING_EFFECTS`/`RECONCILING` goes back there with a gateway re-check, never to `READY`. `ON_HOLD → CANCELLED` if the hold is upheld. `FAILED → READY` is a human decision allowed only if no effect was ever dispatched; otherwise the task is cancelled and any retry is a new task. | `SSC-ARC-001` §11.2 |
+| `VER-P34F-002` | New `sscorps_gateway` DB role, the sole writer of side-effect results; `sscorps_runtime` loses `EXECUTE` on `exec.record_side_effect_result()`. `InvokeTool` now specifies the dispatch re-check and `GATE_RECHECK_FAILED`. Gateway→PostgreSQL edges added to the boundary diagram. | `SSC-ARC-004` §3; `SSC-ARC-003` §4.3; `SSC-ARC-001` §4, §12.3 |
+
+**Tracked into Phase 5 (unchanged):** `VER-P34F-003` (emergency-stop row in the approval table), `-004` (one ledger table name and status set), `-005` (lease-expiry wording and claim path for `EXECUTING_EFFECTS`), `-006` (spec-version state machine), `-007` (`StepCompleted` event catalogue), `-008` (human-placed pause needs a human to resume), `-009` (hybrid boundary in the §4.3 diagram).
