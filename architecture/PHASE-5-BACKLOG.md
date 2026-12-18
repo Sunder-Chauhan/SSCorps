@@ -4,7 +4,7 @@
 **Version:** 1.0  
 **Date:** 2026-12-18  
 **Status:** Draft — proposed corrections, pending owner review and Human CEO acceptance  
-**Source:** [Final Independent Review](../validation/PHASE-2-4-FINAL-REVIEW-REPORT.md) (`SSC-VAL-P24-004`), findings `VER-P34F-003`–`009`; [M3 Fix Verification](../validation/M3-FIX-VERIFICATION-REPORT.md) (`SSC-VAL-P24-005`), findings `VER-P34M-003`–`008`  
+**Source:** [Final Independent Review](../validation/PHASE-2-4-FINAL-REVIEW-REPORT.md) (`SSC-VAL-P24-004`), findings `VER-P34F-003`–`009`; [M3 Fix Verification](../validation/M3-FIX-VERIFICATION-REPORT.md) (`SSC-VAL-P24-005`), findings `VER-P34M-003`–`008`; [M3 Blocker Re-Verification](../validation/M3-BLOCKER-REVERIFICATION.md) (`SSC-VAL-P24-006`), findings `VER-P34V-001`–`005`  
 **Stance:** Maker proposal. Every item stays **open** until its correction is made, its tests exist and an independent verifier (fresh context) confirms it is closed. No item is waived by being listed here.
 
 ---
@@ -125,6 +125,17 @@ The two Medium M3 blockers `VER-P34M-001`/`002` are tracked in the [M3 Decision 
 | `B5-12` | `VER-P34M-007`: privileged function hardening unspecified | **Medium** | Phase 6 DDL gate | `CISO` + `CDO` | Specify `REVOKE EXECUTE … FROM PUBLIC`, a pinned `search_path`, a dedicated non-login owner and caller/context checks | Negative tests as `sscorps_runtime`: `EXECUTE` on result functions fails; `search_path` hijack fails |
 | `B5-13` | `VER-P34M-008`: worker `exec` grants too broad; trusted-record schemas unstated | Low | `T5` | `CDO` + `CISO` | Per-table runtime grants. The gateway trusts only `work.tasks` and `assurance` records the worker cannot write. State the `verification_record`/`gate_record`/`hold` schemas | Grant tests: the worker cannot write `assurance`, `work.tasks.state`, `exec.idempotency_keys` or `exec.outbox` directly |
 
+
+### 4.1 Items Added by `SSC-VAL-P24-006` (Re-Verification of `75e44c5`)
+
+| ID | Finding | Severity | Gate | Owner | Correction | Tests |
+|---|---|---|---|---|---|---|
+| `B5-14` | `VER-P34V-001`: `NOT_COMMITTED` / `NOT_FOUND` have no ledger status and no task transition after resolution; the writer of the move to `RECONCILING` is unnamed | Low | `T5` (with `B5-02`) | `CDO` + `CTO` | Map `NOT_COMMITTED` → effect `FAILED` (with resolver and evidence) and add `RECONCILING → FAILED`. `NOT_FOUND` stays `UNKNOWN`. The control plane is the sole task-state writer | A resolution to `NOT_COMMITTED` never yields `COMPLETED`; state-writer grant test |
+| `B5-15` | `VER-P34V-002`: `RB-13` restore step 5 says "mark `COMMITTED`" with no defined path | Low | `E5` | `COO` + `CISO` | Route through `ReconcileSideEffect` (gateway) or `ResolveSideEffect` (human); never direct DB writes | Restore drill: no direct ledger write appears in the audit log |
+| `B5-16` | `VER-P34V-003`: `PLANNED` has no release mapping; "restores exactly" contradicts the `RUNNING`/`SUBMITTED` mappings | Low | `E5` | `CTO` + `CQO` | Add `PLANNED → PLANNED`; relabel the diagram arrow "pre-hold READY/RUNNING"; reword to "refuses a release whose target differs from the mapped target" | Table-driven test: every pre-hold state maps to exactly one release target |
+| `B5-17` | `VER-P34V-004`: a single `pre_hold_state` column cannot serve holds covering many tasks | Low | `T5` (with `B5-08`) | `CDO` | Add `hold_task(hold_id, task_id, pre_hold_state, placed_at)` | Overlapping project and task holds: the earliest per-task state wins; release waits for the last hold |
+| `B5-18` | `VER-P34V-005`: the human-only resolution rests only on the PDP, because `sscorps_control` also serves AI principals | Low | Phase 6 DDL gate (with `B5-12`) | `CISO` + `CDO` | The function checks that the caller is a human principal with fresh step-up auth (session context) | Negative test: an AI-principal session calling the function is refused |
+
 ## 5. Exit Criteria
 
-The backlog is closed when all thirteen items are corrected in the owning documents, their tests exist (`E5` items' document checks before Phase 5 starts; `T5` items' tests before `M4`), and an independent verifier records each as closed.
+The backlog is closed when all eighteen items are corrected in the owning documents, their tests exist (`E5` items' document checks before Phase 5 starts; `T5` items' tests before `M4`), and an independent verifier records each as closed.

@@ -14,9 +14,9 @@
 | # | Decision | Recommendation |
 |---|---|---|
 | D1 | Approve Phase 2 (`SSC-KNW-001` + `knowledge/`) | **Approve** |
-| D2 | Approve Phase 3 (`SSC-ARC-001`–`004`, `ADR-ARC-001`–`014` → Accepted) | **Not yet.** First close `VER-P34M-001`/`002` (two text fixes), or approve with them recorded as M3 conditions |
+| D2 | Approve Phase 3 (`SSC-ARC-001`–`004`, `ADR-ARC-001`–`014` → Accepted) | **Approve**. M3 architecture blockers are closed (`SSC-VAL-P24-006`); the residual Low items are bound into `SSC-ARC-005` |
 | D3 | Approve Phase 4 runbooks (`SSC-SEC-RB-000`–`006`) with residual risks | **Approve with conditions** (§4) |
-| D4 | Accept the Phase 5 backlog (`SSC-ARC-005`, 7 carried-forward items + 6 from `SSC-VAL-P24-005`) as binding Phase 5 entry/exit conditions | **Accept** |
+| D4 | Accept the Phase 5 backlog (`SSC-ARC-005`, 7 carried-forward items + 6 from `SSC-VAL-P24-005` + 5 from `SSC-VAL-P24-006`) as binding Phase 5 entry/exit conditions | **Accept** |
 | D5 | Decide or delegate the six open architecture choices (§5) | See §5 |
 | D6 | Record a retrospective decision on the PR #4 merge (§7) | **Record** |
 
@@ -34,13 +34,20 @@
 | `SSC-VAL-P24-003` | Round-1 fixes | 11 closed / 7 partial; 9 new (4 Medium) |
 | `SSC-VAL-P24-004` | Round-2 fixes | Phase 3 APPROVE WITH CONDITIONS; 2 Medium M3 blockers (`VER-P34F-001`/`002`), 7 Low |
 | `SSC-VAL-P24-005` | Blocker fixes in `66466d3` | Neither blocker fully closed: `VER-P34F-001` and `-002` **PARTIALLY CLOSED**; 2 new Medium M3 blockers, 1 Medium Phase 6 DDL gate, 5 Low |
+| `SSC-VAL-P24-006` | Fixes in `75e44c5` | **Both M3 blockers CLOSED** (`CONFIRMED`); 5 new Low, none blocking, added to `SSC-ARC-005` as `B5-14`–`B5-18` |
 
 **Result for `66466d3` (`SSC-VAL-P24-005`):** both fixes point the right way, and nothing in them lets an AI release a hold, approve its own work or automate a `Tier 4` step. Each leaves one Medium gap:
 
 - **`VER-P34M-001` (M3 blocker):** the crash-recovery sequence diagram (`SSC-ARC-001` §12.3) still has the worker mark effects `COMMITTED`. No writer is defined for reconciliation results or for human reconciliation outcomes.
 - **`VER-P34M-002` (M3 blocker):** no release target is defined for a task held while `FAILED` after a dispatch, or while `PAUSED`. Sending it to `READY` would reopen the F-001 path or lose a human pause.
 - **`VER-P34M-007` (Medium, Phase 6 DDL gate):** the hardening of the privileged database functions is unspecified: `REVOKE … FROM PUBLIC`, a pinned `search_path`, a non-login owner and caller checks. PostgreSQL grants `EXECUTE` to `PUBLIC` by default, so "runtime has no EXECUTE" is not enforced as written.
-- **Low:** `VER-P34M-003`–`006` and `-008`. No field records the pre-hold state. The dispatch re-check omits review and holds and is not atomic with the `DISPATCHED` mark. There is no human-only retry command. Timeouts still send tasks to `READY`. The worker's `exec` grants are too broad. All of these are added to `SSC-ARC-005` §5.
+- **Low:** `VER-P34M-003`–`006` and `-008`. No field records the pre-hold state. The dispatch re-check omits review and holds and is not atomic with the `DISPATCHED` mark. There is no human-only retry command. Timeouts still send tasks to `READY`. The worker's `exec` grants are too broad. All of these are added to `SSC-ARC-005` §4.
+
+**Fixes for the two blockers (`75e44c5`), independently re-verified in `SSC-VAL-P24-006`:**
+- **Outcomes:** the gateway records every automated outcome, including reconciliation results. Human reconciliation goes only through the human-only, audited `ResolveSideEffect`, which never re-sends.
+- **Hold release:** it restores the recorded `hold.pre_hold_state`. `FAILED` and `PAUSED` tasks stay in that state, and no task with a dispatched effect returns to `READY`, `RUNNING` or `IN_REVIEW`. A human-only `RetryTask` command was added.
+
+Both blockers are **CLOSED**. Runtime enforcement remains `CANNOT_VERIFY` until the Phase 5–6 DDL, PDP and tests exist.
 
 Under the checks you asked for, the results are: hold position **PARTIAL**, gateway-only outcomes **PARTIAL**, re-check before dispatch **PARTIAL**, human-only retry **PARTIAL**, no database-role bypass **PARTIAL** (design not yet enforceable, no DDL exists).
 
@@ -98,7 +105,7 @@ The merge is the Human CEO's authority and is **not** treated here as an M3 appr
 ## 8. Evidence Required Before M3 Is Declared Complete
 
 1. Written Human CEO decisions on D1–D3, recorded with a date in `MASTER-EXECUTION-PLAN.md` (Phase 2/3 headings) and `SSC-ARC-002` (ADRs Proposed → Accepted).
-2. `VER-P34M-001` and `-002` fixed and independently re-verified (a new fresh-context report), **or** a dated Human CEO decision accepting both as recorded M3 conditions to be fixed before Phase 5 starts.
+2. ✅ `VER-P34M-001` and `-002` fixed (`75e44c5`) and independently re-verified as closed (`SSC-VAL-P24-006`).
 3. `SSC-ARC-005` accepted (D4), with owners for `B5-01` and `B5-06` and their `E5` fixes scheduled before Phase 5 starts.
 4. `OQ-ARC-03` private repository created, or a dated Human CEO decision deferring it, with the consequence (17 `VER-P2-*` findings stay `CANNOT_VERIFY`) accepted.
 5. Owners and dates for `OQ-ARC-01` and `OQ-ARC-05` audits, since both are due before Phase 5 auth and secrets work.
