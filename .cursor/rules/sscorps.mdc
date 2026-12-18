@@ -1,0 +1,8 @@
+---
+description: SSCorps binding working rules
+alwaysApply: true
+---
+
+Follow the binding rules in CLAUDE.md at the repository root (summary in AGENTS.md). Read CLAUDE.md before acting.
+Never self-approve, never automate Tier 4 actions, never clear CISO/CLO/CQO holds, never push/deploy/publish
+without explicit Human CEO approval, never commit secrets. Run `pnpm run check` before proposing a commit.

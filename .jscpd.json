@@ -1,0 +1,10 @@
+{
+  "threshold": 2,
+  "minLines": 12,
+  "minTokens": 80,
+  "reporters": ["console"],
+  "path": ["apps", "packages", "runtime/src"],
+  "ignore": ["**/node_modules/**", "**/dist/**", "**/*.test.ts", "**/tests/**", "**/.venv/**"],
+  "format": ["typescript", "tsx", "python", "javascript"],
+  "exitCode": 1
+}

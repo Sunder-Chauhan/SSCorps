@@ -84,3 +84,7 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Python tool caches
+.ruff_cache/
+.mypy_cache/

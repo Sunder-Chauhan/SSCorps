@@ -1,0 +1,11 @@
+{
+  "name": "sscorps",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SSCorps command-line interface: init, install and start a local Company OS.",
+  "type": "module",
+  "bin": { "sscorps": "./src/cli.ts" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
