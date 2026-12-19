@@ -26,8 +26,10 @@ def _env(name: str) -> str:
 
 
 def _require_local() -> None:
-    if os.environ.get("SSCORPS_ENV") not in ("development", "test"):
-        raise SystemExit("local credentials run only when SSCORPS_ENV is development or test (OQ-ARC-01/05 open)")
+    # Runtime processes hold no human identity and get secrets only from the sscorps supervisor (D7/D8),
+    # so they run in production too; an unknown environment still fails closed.
+    if os.environ.get("SSCORPS_ENV") not in ("development", "test", "production"):
+        raise SystemExit("SSCORPS_ENV must be development, test or production")
 
 
 # Settings only trusted zones (control plane, gateway, operator) may hold. An AI worker or verifier that
