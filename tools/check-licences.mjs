@@ -24,8 +24,8 @@ function normalise(raw) {
   const text = String(raw)
     .replace(/BSD 3-Clause License/i, 'BSD-3-Clause')
     .replace(/^BSD License$/i, 'BSD-3-Clause')
-    .replace(/^MIT License$/i, 'MIT')
-    .replace(/^Apache Software License$/i, 'Apache-2.0')
+    .replace(/(^| AND )MIT License(?= AND |$)/gi, '$1MIT')
+    .replace(/(^| AND )Apache Software License(?= AND |$)/gi, '$1Apache-2.0')
     .replace(/^Apache License 2\.0$/i, 'Apache-2.0');
   // "(MIT OR Apache-2.0)" passes if any alternative is allowed; "A AND B" needs all.
   const cleaned = text.replace(/[()]/g, '');

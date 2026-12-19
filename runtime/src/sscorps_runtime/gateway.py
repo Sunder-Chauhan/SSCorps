@@ -20,8 +20,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import anthropic
 from pydantic import ValidationError
 
+from .anthropic_provider import BudgetTooSmallError
 from .canonical import canonical_json, verify_token_signature
 from .db import Scope, Tx, connect, scoped
 from .generated import CapabilityToken
@@ -29,7 +31,6 @@ from .provider import Completion, MockProvider
 
 MAX_TOKEN_TTL = 900
 MAX_BODY = 256 * 1024
-COST_PER_TOKEN = Decimal("0.000002")  # mock price; real prices come from the provider contract
 RESERVATION = Decimal("0.05")  # per-call budget reservation (upper bound for the mock provider)
 
 
@@ -143,9 +144,11 @@ class Gateway:
         # budget reservation, so a retry is possible and nothing is charged twice (VER-P6R2-003).
         try:
             started = time.monotonic()
-            out: Completion = self.provider.generate(purpose, payload)
+            # The reservation is the provider's hard cost cap: a real provider sizes max_tokens so the
+            # call cannot cost more (anthropic_provider.py); the overrun record below is the backstop.
+            out: Completion = self.provider.generate(purpose, payload, RESERVATION)
             latency = int((time.monotonic() - started) * 1000)
-            cost = COST_PER_TOKEN * (out.input_tokens + out.output_tokens)
+            cost = self.provider.cost(out)
             output_digest = "sha256:" + hashlib.sha256(out.output.encode()).hexdigest()
             with self.lock, scoped(self.con, scope) as tx:
                 tx.run(
@@ -198,7 +201,9 @@ class Gateway:
                        r=str(RESERVATION), p=project)
                 tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
                        t=self.cfg.tenant_id, s=replay_scope, k=key)
-            if isinstance(e, ConnectionError):
+            if isinstance(e, BudgetTooSmallError):
+                raise GatewayError(402, "BUDGET_EXCEEDED", "reservation too small for this prompt") from e
+            if isinstance(e, ConnectionError | anthropic.APIConnectionError | anthropic.RateLimitError):
                 raise GatewayError(503, "PROVIDER_UNAVAILABLE", str(e)) from e
             raise GatewayError(502, "PROVIDER_FAILED", type(e).__name__) from e
 

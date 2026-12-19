@@ -43,6 +43,7 @@ The control plane HTTP layer uses `node:http` and capability tokens use `node:cr
 | Package | Version | Licence | Why |
 |---|---|---|---|
 | `pydantic` | 2.14.4 | MIT | Models generated from the shared JSON Schemas (`sscorps_runtime/generated.py`, ADR-ARC-014) |
+| `anthropic` | 2.23.0 | MIT | Claude Messages API client for the gateway's real provider (D6, `SSC-VAL-P9-002`); used only in the gateway process, switched off unless a key is in the secret store. Its transitive packages (`httpx2`, `anyio`, `jiter`, `distro`, `sniffio`, etc.) are all on the allowlist (`pnpm licences`). |
 | `pg8000` | 1.31.8 | BSD-3-Clause | Pure-Python PostgreSQL driver for the worker, gateway and verifier (Phase 6) |
 | `jsonschema` | 4.26.0 | MIT | Validates messages against the same JSON Schemas as TypeScript |
 | `pytest` (dev) | 9.2.0 | MIT | Tests |

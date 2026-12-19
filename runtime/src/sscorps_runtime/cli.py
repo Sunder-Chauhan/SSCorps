@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from .gateway import Gateway, GatewayConfig, serve
 from .verifier import Verifier, VerifierConfig
@@ -69,10 +70,21 @@ def worker_main() -> int:
     return _loop(step, f"worker[{employee}]")
 
 
+def _provider() -> Any:
+    """The mock unless SSCORPS_MODEL_PROVIDER=anthropic and the secret store supplied a key (D6)."""
+    choice = os.environ.get("SSCORPS_MODEL_PROVIDER", "mock")
+    if choice == "mock":
+        return None
+    if choice != "anthropic":
+        raise SystemExit(f"unknown SSCORPS_MODEL_PROVIDER {choice!r}")
+    from .anthropic_provider import AnthropicProvider
+    return AnthropicProvider(_env("ANTHROPIC_API_KEY"), os.environ.get("SSCORPS_MODEL_ID", "claude-sonnet-5-5"))
+
+
 def gateway_main() -> int:
     _require_local()
     gw = Gateway(GatewayConfig(_env("SSCORPS_TOKEN_KEY"), _env("SSCORPS_TENANT_ID"),
-                               Path(os.environ.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox"))))
+                               Path(os.environ.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox"))), _provider())
     port = int(os.environ.get("SSCORPS_GATEWAY_PORT", "8788"))
     serve(gw, port)
     print(f"gateway listening on 127.0.0.1:{port} (provider {gw.provider.model_id})")

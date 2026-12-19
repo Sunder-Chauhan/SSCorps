@@ -8,6 +8,7 @@ dependencies = [
     "pydantic==2.14.4",
     "pg8000==1.31.8",
     "jsonschema==4.26.0",
+    "anthropic==2.23.0",
 ]
 
 [dependency-groups]

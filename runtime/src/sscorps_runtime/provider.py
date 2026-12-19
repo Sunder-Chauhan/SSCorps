@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 
@@ -34,7 +35,14 @@ class MockProvider:
         self._reviewed: set[str] = set()
         self._failed_once: set[str] = set()
 
-    def generate(self, purpose: str, payload: dict[str, Any]) -> Completion:
+    price_per_token = Decimal("0.000002")
+
+    def cost(self, out: Completion) -> Decimal:
+        return self.price_per_token * (out.input_tokens + out.output_tokens)
+
+    def generate(self, purpose: str, payload: dict[str, Any], max_cost: Decimal | None = None) -> Completion:
+        # The mock ignores max_cost on purpose: its "mock:expensive" hook must still be able to break
+        # the bound, so the gateway's detective overrun control stays tested (VER-P8-CISO-004).
         if self.fault == "unavailable":
             raise ConnectionError("mock provider unavailable")
         prompt = json.dumps(payload, sort_keys=True)
