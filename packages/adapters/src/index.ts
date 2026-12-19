@@ -4,3 +4,7 @@ export { LocalSecretAdapter } from './secrets.ts';
 export type { SecretAdapter } from './secrets.ts';
 export { childEnv } from './process-env.ts';
 export type { EnvMap, ProcessKind } from './process-env.ts';
+export {
+  defaultKeyPath, EncryptedFileSecretAdapter, InjectedSecretAdapter, isSecretName, loadStoreKey, openSecrets, readStore,
+  SECRET_NAMES, sealSecrets, writeStore,
+} from './secret-store.ts';

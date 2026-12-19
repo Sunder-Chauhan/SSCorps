@@ -3,10 +3,10 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { childEnv, LocalIdentityAdapter, type HumanRole, type ProcessKind } from '@sscorps/adapters';
+import { childEnv, defaultKeyPath, isSecretName, LocalIdentityAdapter, loadStoreKey, readStore, writeStore, type HumanRole, type ProcessKind } from '@sscorps/adapters';
 import { issueWorkloadCredential } from '@sscorps/contracts';
 import { createPool, PUBLIC_DEV_PASSWORDS, usesPublicPassword, withScope } from '@sscorps/db';
-import { generatedDefaults, mergeEnv, parseEnv, type EnvMap } from './env.ts';
+import { generatedDefaults, mergeEnv, parseEnv, splitSecrets, stripSecretLines, type EnvMap } from './env.ts';
 import { onboardProject } from './onboarding.ts';
 
 const isWin = process.platform === 'win32';
@@ -19,10 +19,16 @@ function shellArgs(cmd: string, args: string[]): [string, string[], boolean] {
   return isWin ? [[cmd, ...args].join(' '), [], true] : [cmd, args, false];
 }
 
+const storePath = (root: string) => join(root, '.sscorps', 'secrets.enc');
+const storeKey = (tenantId: string, create = false) => loadStoreKey(defaultKeyPath(tenantId), { create });
+
+/** Config from .env plus secrets from the encrypted store (D7). A legacy .env may still hold secrets. */
 function readEnv(root: string): EnvMap {
   const path = join(root, '.env');
   if (!existsSync(path)) throw new Error('No .env here. Run `sscorps init` first.');
-  return parseEnv(readFileSync(path, 'utf8'));
+  const env = parseEnv(readFileSync(path, 'utf8'));
+  if (!existsSync(storePath(root))) return env;
+  return { ...env, ...readStore(storePath(root), storeKey(env.SSCORPS_TENANT_ID ?? '')) };
 }
 
 function requireCheckout(root: string): void {
@@ -39,13 +45,19 @@ function requireLocal(env: EnvMap): void {
   }
 }
 
-/** `sscorps init`: write .env from the template, generating keys and ids that are not yet set. */
+/**
+ * `sscorps init`: write .env (config only) and the encrypted secret store, generating keys, ids and
+ * passwords that are not yet set. Secrets found in a legacy .env move into the store (D7).
+ */
 export function init(root: string): string[] {
   requireCheckout(root);
   const envPath = join(root, '.env');
-  const current = existsSync(envPath) ? parseEnv(readFileSync(envPath, 'utf8')) : {};
+  const current = existsSync(envPath) ? readEnv(root) : {};
   const { text, added } = mergeEnv(readFileSync(join(root, '.env.example'), 'utf8'), current, generatedDefaults(current));
-  writeFileSync(envPath, text, { encoding: 'utf8', mode: 0o600 });
+  const { secrets } = splitSecrets(parseEnv(text));
+  const key = storeKey(parseEnv(text).SSCORPS_TENANT_ID ?? '', true);
+  writeStore(storePath(root), key, { ...(existsSync(storePath(root)) ? readStore(storePath(root), key) : {}), ...secrets });
+  writeFileSync(envPath, stripSecretLines(text), { encoding: 'utf8', mode: 0o600 });
   mkdirSync(join(root, '.sscorps', 'sandbox'), { recursive: true });
   return added;
 }
@@ -69,10 +81,11 @@ export function doctor(): Check[] {
   ];
 }
 
-function run(root: string, cmd: string, args: string[]): void {
+function run(root: string, cmd: string, args: string[], env?: EnvMap): void {
   // Fixed commands and arguments from this file only; `shell` is needed for pnpm.cmd on Windows.
+  // `env` carries the store's secrets to db:up / db:migrate, which no longer find them in .env.
   const [c, a, shell] = shellArgs(cmd, args);
-  const r = spawnSync(c, a, { cwd: root, stdio: 'inherit', shell });
+  const r = spawnSync(c, a, { cwd: root, stdio: 'inherit', shell, env: env ? { ...(process.env as EnvMap), ...env } : undefined });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status ?? r.error?.message ?? 'unknown'})`);
 }
 
@@ -121,7 +134,7 @@ export async function install(root: string): Promise<void> {
   if (missing.length) throw new Error(`Missing prerequisites: ${missing.map((c) => c.name).join(', ')}`);
   run(root, 'pnpm', ['install', '--frozen-lockfile']);
   run(root, 'uv', ['sync', '--project', 'runtime', '--frozen']);
-  run(root, 'pnpm', ['db:up']);
+  run(root, 'pnpm', ['db:up'], env);
   const ownerUrl = env.SSCORPS_DATABASE_URL ?? '';
   if (usesPublicPassword(ownerUrl)) throw new Error('SSCORPS_DATABASE_URL uses a published password. Run sscorps init first.');
   await rotateFromPublicOwnerPassword(ownerUrl);
@@ -133,8 +146,8 @@ export async function install(root: string): Promise<void> {
         await new Promise((r) => setTimeout(r, 1000));
       }
     }
-    run(root, 'pnpm', ['db:migrate']);
-    run(root, 'pnpm', ['db:dev-roles']);
+    run(root, 'pnpm', ['db:migrate'], env);
+    run(root, 'pnpm', ['db:dev-roles'], env);
     await owner.query(`INSERT INTO work.tenant (id, name, kind) VALUES ($1, 'Local workspace', 'internal') ON CONFLICT (id) DO NOTHING`, [env.SSCORPS_TENANT_ID]);
     await owner.query(`INSERT INTO work.project (id, tenant_id, name) VALUES ($1, $2, 'Pilot') ON CONFLICT (id) DO NOTHING`, [env.SSCORPS_PROJECT_ID, env.SSCORPS_TENANT_ID]);
     // The database verifies workload credentials with the same key the control plane signs them with.
@@ -226,4 +239,28 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
     throw e;
   }
   return stop;
+}
+
+/** `sscorps secrets list`: names only, never values. */
+export function listSecrets(root: string): string[] {
+  const env = readEnv(root);
+  return Object.keys(env).filter(isSecretName).sort();
+}
+
+/** `sscorps secrets set NAME`: store one secret (value from stdin, never from argv or a log). */
+export function setSecret(root: string, name: string, value: string): void {
+  if (!isSecretName(name)) throw new Error(`${name} is not a secret name`);
+  if (!value) throw new Error('Empty value');
+  const env = parseEnv(readFileSync(join(root, '.env'), 'utf8'));
+  const key = storeKey(env.SSCORPS_TENANT_ID ?? '');
+  writeStore(storePath(root), key, { ...readStore(storePath(root), key), [name]: value });
+}
+
+/** `sscorps exec -- <command>`: run an operator command (tests, migrations) with the store opened. */
+export function execWithSecrets(root: string, argv: string[]): number {
+  const env = readEnv(root);
+  const [cmd, ...args] = argv;
+  if (!cmd) throw new Error('usage: sscorps exec -- <command> [args]');
+  const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit', shell: isWin, env: { ...(process.env as EnvMap), ...env } });
+  return r.status ?? 1;
 }

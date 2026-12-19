@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 import type { HumanRole } from '@sscorps/adapters';
 
 const COMMANDS = {
-  init: 'Create .env with fresh local keys and ids (never overwrites values you set)',
+  init: 'Create .env and the encrypted secret store with fresh keys and ids (never overwrites values you set)',
   install: 'Install dependencies, start the local database, migrate, create this workspace',
   start: 'Start the control plane, gateway, AI workers, verifiers and the Command Center',
   onboard: 'Add a project from a manifest: sscorps onboard <manifest.json>',
   session: 'Print a local human session: sscorps session <role> [--step-up]',
   doctor: 'Check node, pnpm, uv and docker',
+  secrets: 'List secret names, or store one from stdin: sscorps secrets list | sscorps secrets set <NAME>',
+  exec: 'Run a command with the secret store opened: sscorps exec -- pnpm run check',
 } as const;
 const ROLES: readonly HumanRole[] = ['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo'];
 
@@ -55,6 +57,22 @@ async function main(argv: string[]): Promise<number> {
       process.on('SIGTERM', end);
       console.log('SSCorps is starting. Command Center: http://127.0.0.1:5173  (Ctrl+C stops everything)');
       return new Promise<number>(() => undefined);
+    }
+    case 'secrets': {
+      if (argv[1] === 'list') { for (const n of cmd.listSecrets(root)) console.log(n); return 0; }
+      if (argv[1] === 'set' && argv[2]) {
+        const chunks: Buffer[] = [];
+        for await (const c of process.stdin) chunks.push(c as Buffer);
+        cmd.setSecret(root, argv[2], Buffer.concat(chunks).toString('utf8').trim());
+        console.log(`Stored ${argv[2]} in the encrypted secret store.`);
+        return 0;
+      }
+      console.error('usage: sscorps secrets list | sscorps secrets set <NAME>  (value on stdin)');
+      return 2;
+    }
+    case 'exec': {
+      const i = argv.indexOf('--');
+      return cmd.execWithSecrets(root, argv.slice(i >= 0 ? i + 1 : 1));
     }
     default:
       console.log(usage());
