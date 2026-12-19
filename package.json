@@ -27,7 +27,9 @@
     "secrets": "node tools/scan-secrets.mjs",
     "check": "pnpm docs:check && pnpm secrets && pnpm contracts:check && pnpm licences && pnpm typecheck && pnpm lint && pnpm lint:runtime && pnpm cycles && pnpm dup && pnpm knip && pnpm test && pnpm test:runtime",
     "contracts:gen": "node tools/gen-contracts.mjs",
-    "contracts:check": "node tools/gen-contracts.mjs --check"
+    "contracts:check": "node tools/gen-contracts.mjs --check",
+    "bench:pgvector": "node --env-file-if-exists=.env packages/db/src/bench-pgvector.ts",
+    "bench:hallucination": "uv run --project runtime python runtime/tests/test_hallucination_bench.py"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

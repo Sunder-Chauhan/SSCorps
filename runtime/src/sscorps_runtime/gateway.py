@@ -294,8 +294,15 @@ def _handler(gw: Gateway) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
+class _GatewayServer(ThreadingHTTPServer):
+    # The stdlib default listen backlog is 5; on Windows a burst beyond it is refused outright
+    # (found by the Phase 8 load test: 40 concurrent model calls -> ECONNREFUSED).
+    request_queue_size = 128
+    daemon_threads = True
+
+
 def serve(gw: Gateway, port: int, stop: threading.Event | None = None) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), _handler(gw))
+    server = _GatewayServer(("127.0.0.1", port), _handler(gw))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     halt = stop or threading.Event()
 
