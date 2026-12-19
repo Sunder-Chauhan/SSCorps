@@ -4,8 +4,23 @@
   "private": true,
   "description": "SSCorps command-line interface: init, install and start a local Company OS.",
   "type": "module",
-  "bin": { "sscorps": "./src/cli.ts" },
+  "bin": {
+    "sscorps": "./dist/sscorps.mjs"
+  },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node build.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@sscorps/adapters": "workspace:*",
+    "@sscorps/contracts": "workspace:*",
+    "@sscorps/db": "workspace:*",
+    "rolldown": "1.5.1"
   }
 }

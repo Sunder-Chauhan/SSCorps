@@ -72,7 +72,20 @@ importers:
 
   packages/adapters: {}
 
-  packages/cli: {}
+  packages/cli:
+    devDependencies:
+      '@sscorps/adapters':
+        specifier: workspace:*
+        version: link:../adapters
+      '@sscorps/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@sscorps/db':
+        specifier: workspace:*
+        version: link:../db
+      rolldown:
+        specifier: 1.5.1
+        version: 1.5.1
 
   packages/contracts:
     dependencies:

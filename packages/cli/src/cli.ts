@@ -1,15 +1,71 @@
 #!/usr/bin/env node
-// SSCorps CLI entry point. Commands are implemented in Phase 9; Phase 5 ships the contract.
-export const COMMANDS = {
-  init: 'Create an SSCorps workspace in the current directory',
-  install: 'Install dependencies and prepare the local database',
-  start: 'Start the control plane, runtime roles and Command Center locally',
+// SSCorps CLI (Phase 9). Runs from an SSCorps source checkout against a local database.
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { HumanRole } from '@sscorps/adapters';
+
+const COMMANDS = {
+  init: 'Create .env with fresh local keys and ids (never overwrites values you set)',
+  install: 'Install dependencies, start the local database, migrate, create this workspace',
+  start: 'Start the control plane, gateway, AI workers, verifiers and the Command Center',
+  onboard: 'Add a project from a manifest: sscorps onboard <manifest.json>',
+  session: 'Print a local human session: sscorps session <role> [--step-up]',
+  doctor: 'Check node, pnpm, uv and docker',
 } as const;
+const ROLES: readonly HumanRole[] = ['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo'];
 
 export function usage(): string {
   return ['Usage: sscorps <command>', '', ...Object.entries(COMMANDS).map(([c, d]) => `  ${c.padEnd(8)} ${d}`)].join('\n');
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
-  console.log(usage());
+async function main(argv: string[]): Promise<number> {
+  const root = process.cwd();
+  const cmd = await import('./commands.ts');
+  switch (argv[0]) {
+    case 'init': {
+      const added = cmd.init(root);
+      console.log(added.length ? `Wrote .env; generated ${added.join(', ')}.` : '.env already complete; nothing changed.');
+      console.log('Next: sscorps install');
+      return 0;
+    }
+    case 'doctor': {
+      const checks = cmd.doctor();
+      for (const c of checks) console.log(`${c.ok ? 'ok  ' : 'MISSING'} ${c.name}: ${c.detail}`);
+      return checks.every((c) => c.ok) ? 0 : 1;
+    }
+    case 'install':
+      await cmd.install(root);
+      console.log('Installed. Next: sscorps start');
+      return 0;
+    case 'onboard': {
+      if (!argv[1]) { console.error('usage: sscorps onboard <manifest.json>'); return 2; }
+      console.log(`Project created: ${await cmd.onboard(root, argv[1])}. Restart \`sscorps start\` so workers serve it.`);
+      return 0;
+    }
+    case 'session': {
+      const role = argv[1] as HumanRole;
+      if (!ROLES.includes(role)) { console.error(`role must be one of ${ROLES.join(', ')}`); return 2; }
+      console.log(cmd.session(root, role, argv.includes('--step-up')));
+      return 0;
+    }
+    case 'start': {
+      const stop = await cmd.start(root, { ui: !argv.includes('--no-ui') });
+      const end = () => { stop(); process.exit(0); };
+      process.on('SIGINT', end);
+      process.on('SIGTERM', end);
+      console.log('SSCorps is starting. Command Center: http://127.0.0.1:5173  (Ctrl+C stops everything)');
+      return new Promise<number>(() => undefined);
+    }
+    default:
+      console.log(usage());
+      return argv[0] ? 2 : 0;
+  }
+}
+
+// Run when executed directly, including through an npm bin link (which may be a symlink or shim).
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (e: unknown) => {
+    console.error(e instanceof Error ? e.message : String(e));
+    process.exitCode = 1;
+  });
 }
