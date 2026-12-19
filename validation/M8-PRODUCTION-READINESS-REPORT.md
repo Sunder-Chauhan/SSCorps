@@ -67,6 +67,24 @@ Each item says who must act. "Code" items can be built in a later phase once aut
 | 11 | PILOT-002 supervisor cleanup; real connectors (all effects are sandbox-only today); deployment target and backups. | Code + Human CEO |
 | 12 | Milestone decisions: `M4`–`M6` were approved on 2026-12-19. `M7` and `M8` were approved on 2026-12-19, once SSC-VAL-P8-005 met the condition (SSC-VAL-P9-002 D1, D2). | Done |
 
+### 4.1 Status after the production-readiness work of 2026-12-19
+
+Built on `feat/phase-5-9-mvp` after decisions D6–D9 (SSC-VAL-P9-002 §4). Every row is the **maker's own check**: tests, the full gate and live local runs. None of it is independent verification, and no `CISO`, `CLO` or `CQO` clearance is claimed.
+
+| # | Status | Evidence (commit; maker check) | Still needed |
+|---|---|---|---|
+| 1 | Provider chosen (D6). No spend authorised. | — | Human CEO stores a key (`sscorps secrets set ANTHROPIC_API_KEY`) and authorises spend. All quality and cost figures are still the mock's. |
+| 2 | Code done. | `135d76b`: hard `max_tokens` from the reservation, so cost ≤ reservation before the call. | CISO review. The server-side refusal fallback is deliberately not used: a declined attempt and its rescue are both billed, which would break the bound. |
+| 3 | Code done. | `65ba856`: AES-256-GCM store, key outside the repo (owner-only ACL), per-zone injection. | CISO review. Separate OS service accounts per zone are not built. |
+| 4 | Code done; live sign-in passed locally. | `209d8e9`, `1db99c1`: OIDC (RS256/ES256, JWKS, exact issuer, audience, PKCE S256, step-up via `auth_time`). Local Keycloak: sign-in, then 16 of 16 API calls 200. | CISO review; a production IdP and its users. |
+| 5 | Code done. | `eea203b`: keyed hash chain, writer recorded by the database, denied requests audited with the human principal; `sscorps audit verify`. | CISO review. The database owner can still rebuild the chain, so the head must be anchored outside the database (the backup prints it). |
+| 6 | Not started. | — | Code, then CISO and an ADR. |
+| 7 | Redaction code done (maker-checked). | `1f686f8`: secrets, email, international phone, Luhn cards, mod-97 IBANs, US SSN, UK NINO, Indian PAN, Verhoeff Aadhaar, applied before memory and the event log. | No name detection, no privacy schema (consent, subject keys, erasure). The CLO condition "no real personal data" stands. DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW. |
+| 8 | Licence adopted (D9). | `0c539e8`, `4891d09`: Apache-2.0, notices in every build; the licence gate now also covers the build backend and container images. | CLO: three exceptions PENDING (pathspec MPL-2.0 in the build backend; pgvector and Keycloak images), CLO-007, counsel review. |
+| 9 | Unchanged. | — | CISO, CLO, CQO assurance on proposed `ADR-ARC-015`. |
+| 10 | Code done. | `877f731`, `209d8e9`: API CSP `default-src 'none'`, `frame-ancestors 'none'`, session `kind`/`aud`, credential `jti`, Postgres and Keycloak pinned by digest. | CISO review. |
+| 11 | Supervisor cleanup and backups done; connectors and deployment not started. | `877f731`: every child watches the supervisor; after a hard kill of the supervisor alone, all ports were free within 6 s. `030dff5`: encrypted backup, verified before it is kept; a test restore into a separate database matched row counts and its audit chain verified. | Real connectors; a deployment target (Human CEO). |
+
 ## 5. Expansion plan (proposed, not started)
 
 1. **Real-model evaluation.** Once item 1 is decided, re-run the M7 suites against the chosen provider with a small authorised budget. Publish real hallucination, cost and latency numbers with their own labels.
