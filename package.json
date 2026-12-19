@@ -2,7 +2,7 @@
   "name": "sscorps",
   "private": true,
   "description": "SSCorps — human-governed, AI-operated Company OS (control plane, Command Center, contracts, CLI).",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@10.28.2",
   "engines": {

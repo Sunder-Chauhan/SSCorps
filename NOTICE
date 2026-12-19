@@ -1,0 +1,8 @@
+SSCorps
+Copyright 2026 Sunder Chauhan
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party software bundled in SSCorps build artifacts is listed, with each
+package's licence text, in THIRD-PARTY-NOTICES.txt next to the artifact
+(packages/cli/dist and apps/command-center/dist).
