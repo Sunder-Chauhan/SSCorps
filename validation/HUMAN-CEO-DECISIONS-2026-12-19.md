@@ -12,7 +12,7 @@
 | # | Decision | Status | Effect |
 |---|---|---|---|
 | D1 | `M4` (Repo & CI Foundation), `M5` (Core Company OS MVP) and `M6` (Command Center) are approved. | **Approved** (Tier 4, 2026-12-19) | Milestone table in [MASTER-EXECUTION-PLAN.md](../MASTER-EXECUTION-PLAN.md) updated. |
-| D2 | `M7` (Independent Audit) and `M8` (Pilot & Packaging) are approved **on condition that** the fresh-context check of the maker responses (`4114c55`) recommends "ready". | **Conditional**. See §1. | §1 records whether the condition is met. |
+| D2 | `M7` (Independent Audit) and `M8` (Pilot & Packaging) are approved **on condition that** the fresh-context check of the maker responses (`4114c55`) recommends "ready". | **Approved**: the condition was met on 2026-12-19 (§1). | `CQO`/`CISO` confirmations still open. |
 | D3 | Push of branch `feat/phase-5-9-mvp` to `origin` is approved. This covers no PR, merge, tag, release or publish. | **Approved** | Push only. |
 | D4 | `VER-P6-011` ruling: the Human CEO may also clear or release an office gate (`CISO`, `CLO`, `CQO`). | **Ratified by the Human CEO. Not yet in force.** See §2. | Proposed `ADR-ARC-015`. `AUTHORITY-MATRIX.md` and the PDP are unchanged until §2 completes. |
 | D5 | `CLO` decision, made by the Human CEO as `CLO`: the MPL-2.0 exceptions for `lightningcss` (and its platform binaries) and `postcss-values-parser` are accepted for use unmodified, at build time or dev time only, never shipped. | **Accepted** | [DEPENDENCY-REGISTER.md](../architecture/DEPENDENCY-REGISTER.md) §3 and `tools/check-licences.mjs` changed from `PENDING_CLO` to `ACCEPTED_CLO`. |
@@ -28,7 +28,12 @@ Each of these needs a specific choice, and none was made.
 
 ## 1. D2 condition
 
-The condition is the outcome of the fresh-context re-verification `SSC-VAL-P8-005`. *Pending: this section is completed when that verification reports.*
+**Met.** [SSC-VAL-P8-005](M7-MAKER-RESPONSE-REVERIFICATION.md) reported on 2026-12-19, from a fresh context:
+
+- VER-P8R-001, -003 and -004 are fixed, confirmed by mutation.
+- No AI-verification blocker remains.
+- M7 is ready to go to the Human CEO.
+- New Low findings VER-P8R2-001..005 are open and do not block.
 
 Even when the condition is met, D2 does not clear any `CQO` or `CISO` hold. Under [AUTHORITY-MATRIX.md](../company/AUTHORITY-MATRIX.md) (`SSC-GOV-002`), only those offices can confirm their conditions closed, and D4 is not yet in force.
 

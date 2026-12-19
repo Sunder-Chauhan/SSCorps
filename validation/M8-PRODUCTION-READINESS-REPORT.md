@@ -4,7 +4,7 @@
 **Date:** 2026-12-19  
 **Phase / milestone:** Phase 9 — Pilot Projects, Expansion & Reusable Packaging (`M8`), per [SSC-PLAN-001](../MASTER-EXECUTION-PLAN.md)  
 **Subject:** branch `feat/phase-5-9-mvp` at `17abbc3` (CLI `2b407d2`, pilot fix `17abbc3`). Builds on the M7 evidence in [SSC-VAL-P8-001](M7-MVP-EVALUATION-REPORT.md).  
-**Status:** MAKER REPORT. **Not approved.** `M8` approval is `Tier 4` and belongs to the Human CEO, after the offices. Nothing in this report was published, deployed or released. No client was contacted.
+**Status:** MAKER REPORT. **Human CEO approved 2026-12-19** (SSC-VAL-P9-002 D2). The `CQO` and `CISO` confirmations are still open, and the production gaps in §4 remain. Nothing in this report was published, deployed or released. No client was contacted.
 
 **Verdict in one line:** SSCorps is a working, locally installable MVP that has been piloted internally against a mock model. **It is not production-ready.** §4 lists what stands between it and production; most items need a human decision, not more code.
 
@@ -33,7 +33,7 @@ Defects found by the pilot:
 
 | ID | Defect | Status |
 |---|---|---|
-| PILOT-001 | `sscorps start` read the projects on an unscoped connection. RLS returned none, so it crashed after the control plane and gateway had started, leaving both orphaned. | Fixed in `17abbc3`, with a database test |
+| PILOT-001 | `sscorps start` read the projects on an unscoped connection. RLS returned none, so it crashed after the control plane and gateway had started, leaving both orphaned. | Discovery fixed in `17abbc3`, with a database test. Cleanup is partial: on Windows a missing shell-launched command is not caught (VER-P8R2-001) |
 | PILOT-002 | On Windows, hard-killing the supervisor leaves its 27 children running. Ctrl+C is fine. | Open: needs a job object or PID-file cleanup |
 | PILOT-003 | Denied requests are audited with actor `control-plane`, not the human principal who was refused. | Open: folded into VER-P8-CISO-003 (audit log) |
 
@@ -65,7 +65,7 @@ Each item says who must act. "Code" items can be built in a later phase once aut
 | 9 | VER-P6-011 was ruled by the Human CEO on 2026-12-19 (the CEO may clear an office gate). Proposed `ADR-ARC-015` still awaits `CISO`/`CLO`/`CQO` assurance, and the PDP is unchanged (SSC-VAL-P9-002 D4). | CISO, CLO, CQO |
 | 10 | Defence in depth (VER-P8-CISO-008): CSP and `frame-ancestors`, session `kind`/`aud`, credential `jti`, image digest pin (CISO-007). | Code, then CISO |
 | 11 | PILOT-002 supervisor cleanup; real connectors (all effects are sandbox-only today); deployment target and backups. | Code + Human CEO |
-| 12 | Milestone decisions: `M4`–`M6` were approved on 2026-12-19. `M7` and `M8` approvals are conditional on the fresh-context re-verification (SSC-VAL-P9-002 D1, D2). | Human CEO |
+| 12 | Milestone decisions: `M4`–`M6` were approved on 2026-12-19. `M7` and `M8` were approved on 2026-12-19, once SSC-VAL-P8-005 met the condition (SSC-VAL-P9-002 D1, D2). | Done |
 
 ## 5. Expansion plan (proposed, not started)
 

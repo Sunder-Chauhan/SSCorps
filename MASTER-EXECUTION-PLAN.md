@@ -104,8 +104,8 @@ SSCorps must be:
 | `M4` | Repo & CI Foundation | Runtime/integration scaffolding, CI gates, and tool adapters established. **Human CEO approved 2026-12-19** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D1) |
 | `M5` | Core Company OS MVP | Orchestration, delegation, persistent checkpoint recovery, and independent verifier working. **Human CEO approved 2026-12-19** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D1) |
 | `M6` | Command Center | Human monitoring, approval queues, AI CEO chat, and emergency controls operational. **Human CEO approved 2026-12-19** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D1) |
-| `M7` | Independent Audit | Functional, security, isolation, recovery, and anti-hallucination benchmarks passed. Human CEO approval **conditional** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D2) |
-| `M8` | Pilot & Packaging | End-to-end pilot delivered and reusable installable packaging validated. Human CEO approval **conditional** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D2) |
+| `M7` | Independent Audit | Functional, security, isolation, recovery, and anti-hallucination benchmarks passed. **Human CEO approved 2026-12-19**; `CQO`/`CISO` confirmations open ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D2) |
+| `M8` | Pilot & Packaging | End-to-end pilot delivered and reusable installable packaging validated. **Human CEO approved 2026-12-19**; `CQO`/`CISO` confirmations open ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D2) |
 
 ---
 

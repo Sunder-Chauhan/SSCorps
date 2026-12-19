@@ -4,7 +4,7 @@
 **Date:** 2026-12-19  
 **Phase / milestone:** Phase 8 — Testing, Benchmarking & Independent Audit (`M7`), per [SSC-PLAN-001](../MASTER-EXECUTION-PLAN.md)  
 **Subject:** branch `feat/phase-5-9-mvp`. First audited at `83f8ce7`; remediated in `f2fd4c0` (audit fixes), `2b407d2` (CLI) and `17abbc3` (pilot fix). The figures in §2 are for `17abbc3`.  
-**Status:** AUDITED, REMEDIATED, RE-VERIFICATION RECORDED IN §6. **Not approved.** `M7` approval is `Tier 4` and belongs to the Human CEO (§7).
+**Status:** AUDITED, REMEDIATED, RE-VERIFIED (§6.2). **Human CEO approved 2026-12-19** (SSC-VAL-P9-002 D2). The `CQO` and `CISO` confirmations are still open, and this approval does not clear them.
 
 **Revision 2026-12-19.** Updated after the office audits (SSC-VAL-P8-002/003/004). The first version's figures were wrong for the audited commit: it said 104 tests and 189 files, against 101 and 188 at `83f8ce7` (VER-P8-CQO-008). Every figure below was re-run at `17abbc3`.
 
@@ -23,13 +23,13 @@ Sections 1–5 are the **maker's evidence**: tests the maker wrote and ran. Unde
 |---|---|---|---|
 | Functional | Full gate `pnpm run check` at `f2fd4c0`: Vitest 110 passed (2 opt-in load tests skipped), pytest 13, typecheck, lint, ruff, docs, contracts, secrets (197 files), cycles, duplication, knip. `17abbc3` adds 1 CLI database test (7 CLI tests pass) | Exit 0 | CONFIRMED (maker run) |
 | End-to-end company flow | `e2e.test.ts` (7): plan → human approval → work → review → independent verification → `CQO` clearance → sandbox effect; Tier 4 publish needs `CLO` + step-up human | Pass | CONFIRMED (maker run) |
-| Regression | The whole suite runs in the gate; each fix since `M4` added a test (`engine.test.ts` 13, `remediation.test.ts` 7, `pdp.test.ts` 3) | Pass | CONFIRMED (maker run) |
+| Regression | The whole suite runs in the gate; each fix since `M4` added a test (`engine.test.ts` 14, `remediation.test.ts` 9, `pdp.test.ts` 4). Gate at `4114c55`/`7d586d2`: Vitest 112 passed + 2 skipped, pytest 13 | Pass | CONFIRMED (SSC-VAL-P8-005 §1) |
 | Evidence-binding check (formerly "hallucination rate", VER-P8-CQO-001) | `test_hallucination_bench.py`: 21 classes × 300 claims (seed 20261218). It now covers a false claim sentence attached to a genuine quote, another step's sentence, whitespace and Unicode-form quotes, and quotes at and beyond the gateway's 20,000-character record. Each class must get its expected label (CQO-009) | 5,700/5,700 fabrications not confirmed; 600/600 truthful claims confirmed (2 classes) | CONFIRMED for the verifier's rules. **It measures rules written against these classes, so it is not a hallucination rate.** A real model's hallucination rate is CANNOT_VERIFY |
 | Checkpoint recovery | `e2e.test.ts` "a crashed worker resumes from its checkpoint without repeating a step". The gateway now records a `ModelCallReplayed` event, so the test asserts **zero replays** and one checkpoint per step, owned by the right attempt (VER-P8-CQO-002). Mutation check: with the worker ignoring its checkpoint, the test fails on the replay assertion | Pass; mutation caught | CONFIRMED (maker run) |
 | Permission boundary | `security.test.ts` (30): RLS isolation, bound workload sessions, forged/expired/wrong-role credentials, own-verdict/own-lease/own-memory writes, Tier 4 fail-closed, no audit/outbox writes by AI roles; `remediation.test.ts`: project-scoped workload API, child-process settings | Pass | CONFIRMED (maker run) |
 | Security controls | Secret scan (197 files), contract drift check, capability-token purposes, gateway stop/hold/lease checks before replay, sandbox-only connectors | Pass | CONFIRMED (maker run); independent security audit §6 |
 | Concurrency (claims) | `load.test.ts`: 90 concurrent claims over 60 tasks | 60 claimed exactly once, 30 empty; wall 1,073 ms; p50 751 ms; p95 1,070 ms | CONFIRMED (maker run) |
-| Cost guard under load | `load.test.ts`: 40 concurrent model calls over **two gateway processes**, ceiling 0.12 (VER-P8-CQO-004) | 2 × 200 (one per gateway), 38 × 402. Asserts: some calls admitted and some refused; spent ≤ ceiling; usage rows = successes; spent = metered cost to 6 decimal places (0.000036). Claims: 90 over 60 tasks, 60 claimed once, p95 1,791 ms. Model calls p95 485 ms | CONFIRMED (maker run) |
+| Cost guard under load | `load.test.ts`: 40 concurrent model calls over **two gateway processes**, ceiling 0.07 plus a temporary `CHECK (spent <= ceiling)` (VER-P8-CQO-004, VER-P8R-001) | 1 × 200, 39 × 402. Asserts: some calls admitted and some refused; spent ≤ ceiling; usage rows = successes; spent = metered cost to 6 decimal places (0.000036). Claims: 90 over 60 tasks, 60 claimed once, p95 1,791 ms. Model calls p95 485 ms | CONFIRMED (SSC-VAL-P8-005; racy-guard mutation fails 4 of 4) |
 | Budget precision and overrun | Migration 0010 (`spent` numeric(14,6)); `remediation.test.ts`: a sub-0.0001 call moves `spent` by exactly its cost; a call costing more than its reservation is charged in full, recorded as `BudgetOverrun`, and every later call is refused (VER-P8-CQO-003 / CISO-004) | Pass | CONFIRMED (maker run); preventive cap for a real provider CANNOT_VERIFY (§5) |
 | Command Center walkthrough (VER-P8-CQO-006) | Pilot run of the installed stack in a browser (§2.1) | Pass | CONFIRMED (maker run, not independent) |
 | Vector search under RLS (`OQ-ARC-06`) | `bench-pgvector.ts`: 20 tenants × 5,000 rows (100,000), 64 dimensions, k = 10, `sscorps_runtime` bound session | See §3 | CONFIRMED (maker run) |
@@ -44,7 +44,7 @@ On 2026-12-19 the maker ran the Phase 9 install path (`sscorps install`, `sscorp
 - Refusals seen in the UI and the audit trail: the `human_ceo` session was refused on the CQO gate ("requires one of cqo"), and the CLO session was refused on the Tier 4 approval ("requires one of human_ceo").
 - The UI showed the CQO-005 labels: the task and approval queues are marked MIXED, and the AI-written Title and Summary columns carry a CLAIM badge.
 - Spend: 11 model calls by 5 AI employees, 0.001010 of a 7.0000 ceiling (mock prices).
-- Pilot defects: PILOT-001 is fixed in `17abbc3` (§4). PILOT-002 and PILOT-003 are open (§5).
+- Pilot defects: PILOT-001 is partially fixed (§6.1; on Windows a missing shell-launched command is not caught, VER-P8R2-001). PILOT-002 and PILOT-003 are open (§5).
 
 ## 3. `OQ-ARC-06` — pgvector under row-level security
 
@@ -83,7 +83,7 @@ Findings:
 
 - **Mock provider only.** Model quality, real hallucination rate, real latency and real cost are CANNOT_VERIFY.
 - **No real personal data (VER-P8-CLO-008).** The MVP may process no real personal data until a privacy data schema, redaction of personal data in telemetry and memory, and qualified legal counsel review exist. DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW.
-- **The budget overrun control is detective.** A call that costs more than its reservation is charged in full and recorded, and further calls are refused, but the money is already spent. Before any real provider is enabled, its adapter must cap max tokens so that cost ≤ reservation (VER-P8-CISO-004, still a precondition). Reservations are still a flat 0.05, so the guard refuses calls that would have fitted (38 of 40 under load).
+- **The budget overrun control is detective.** A call that costs more than its reservation is charged in full and recorded, and further calls are refused, but the money is already spent. Before any real provider is enabled, its adapter must cap max tokens so that cost ≤ reservation (VER-P8-CISO-004, still a precondition). Reservations are still a flat 0.05, so the guard refuses calls that would have fitted (39 of 40 under load). The load test is opt-in (`SSCORPS_BENCH=1`) and is not run by the gate or CI (VER-P8R2-004)..
 - **Evidence binding is not truth.** The verifier proves a claim quotes the model output the gateway recorded, in the platform's own sentence. It does not prove the output is correct. Content correctness stays with the senior reviewer and the office gates.
 - **One `sec.binding_key` per database.** Per-tenant keys come with the vault decision (`OQ-ARC-05`).
 - **Process isolation is environment-level only.** On a developer machine every process runs as the same OS user and can read `.env`. Production needs separate service accounts and a secret store.
@@ -131,6 +131,10 @@ New findings, and the maker's response in the working tree after `17abbc3` (make
 | PILOT-001 (rest) | Asynchronous child failures did not stop the others. | A child's `error` event now stops every child. A child that exits early is still open, with PILOT-002. |
 
 The overspend side of CQO-003 / CISO-004 stays open as a precondition before any real provider is enabled (§5).
+
+### 6.2 Fresh-context check of the maker responses
+
+[SSC-VAL-P8-005](M7-MAKER-RESPONSE-REVERIFICATION.md) (2026-12-19) found VER-P8R-001, -003 and -004 fixed by mutation. It found no AI-verification blocker, and recommended M7 go to the Human CEO once the offices act. New Low findings VER-P8R2-001..005 are open. The stale figures VER-P8R2-003 flagged are corrected above, except one item: the `1460a75` fixes are not separately listed in §6.1 (SUSPECTED overclaim, kept open).
 
 ## 7. Decision requested
 
