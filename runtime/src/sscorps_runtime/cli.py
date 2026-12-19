@@ -29,6 +29,19 @@ def _require_local() -> None:
         raise SystemExit("local credentials run only when SSCORPS_ENV is development or test (OQ-ARC-01/05 open)")
 
 
+# Settings only trusted zones (control plane, gateway, operator) may hold. An AI worker or verifier that
+# can see one could mint credentials or tokens, or connect as the database owner (VER-P6R2-002).
+TRUSTED_ONLY = ("SSCORPS_DATABASE_URL", "SSCORPS_CONTROL_DATABASE_URL", "SSCORPS_GATEWAY_DATABASE_URL", "SSCORPS_AUDIT_DATABASE_URL",
+                "SSCORPS_WORKLOAD_KEY", "SSCORPS_TOKEN_KEY", "SSCORPS_SESSION_KEY")
+
+
+def refuse_trusted_settings(env: dict[str, str] | os._Environ[str]) -> None:
+    present = sorted(k for k in TRUSTED_ONLY if env.get(k))
+    if present:
+        raise SystemExit(f"refusing to start an AI workload with trusted settings in its environment: {', '.join(present)}; "
+                         "start it through 'sscorps start', which passes each process only its own settings")
+
+
 def _loop(step, label: str, interval: float = 1.0) -> int:
     while True:
         try:
@@ -43,6 +56,7 @@ def _loop(step, label: str, interval: float = 1.0) -> int:
 
 def worker_main() -> int:
     _require_local()
+    refuse_trusted_settings(os.environ)
     w = Worker(WorkerConfig(_env("SSCORPS_WORKLOAD_CREDENTIAL"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
                             os.environ.get("SSCORPS_GATEWAY_URL", "http://127.0.0.1:8788")))
     employee = w.employee_id
@@ -68,5 +82,6 @@ def gateway_main() -> int:
 
 def verifier_main() -> int:
     _require_local()
+    refuse_trusted_settings(os.environ)
     v = Verifier(VerifierConfig(_env("SSCORPS_WORKLOAD_CREDENTIAL"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787")))
     return _loop(lambda: bool(v.run_once()), f"verifier[{v.employee_id}]")

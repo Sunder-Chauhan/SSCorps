@@ -15,6 +15,7 @@ import sys
 import threading
 from pathlib import Path
 
+from .cli import refuse_trusted_settings
 from .gateway import Gateway, GatewayConfig, serve
 from .verifier import Verifier, VerifierConfig
 from .worker import CrashForTest, Worker, WorkerConfig
@@ -29,6 +30,8 @@ def main(argv: list[str]) -> int:
     if len(argv) > 1 and argv[1] == "env-names":  # test: prove which settings a child process received (VER-P6R-002)
         print(json.dumps({"names": sorted(k for k in env if k.startswith("SSCORPS_"))}))
         return 0
+    if role in ("worker", "verifier"):
+        refuse_trusted_settings(env)
     if role == "gateway":
         cfg = GatewayConfig(env["SSCORPS_TOKEN_KEY"], env["SSCORPS_TENANT_ID"], Path(env.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox")),
                             env.get("SSCORPS_CONNECTOR_FAULT", ""))

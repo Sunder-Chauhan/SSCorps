@@ -27,7 +27,7 @@ export interface Harness {
   /** Gateway-free one-shot action as one employee. The child gets only that employee's credential,
    *  never a signing key (VER-P6-002). Async: a synchronous child would block the in-process API. */
   py(role: 'worker' | 'verifier', employee: string, ...args: string[]): Promise<{ code: number; out: Record<string, unknown> }>;
-  credential(employee: string, role: 'worker' | 'verifier'): string;
+  credential(employee: string, role: 'worker' | 'verifier', projects?: string[]): string;
   stop(): Promise<void>;
 }
 
@@ -62,7 +62,8 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
   const all = { ...process.env, SSCORPS_ENV: 'test', SSCORPS_CONTROL_URL: base, SSCORPS_GATEWAY_URL: gatewayUrl };
   const env = childEnv('gateway', all, { SSCORPS_TOKEN_KEY: KEYS.SSCORPS_TOKEN_KEY, SSCORPS_TENANT_ID: tenantId,
     SSCORPS_SANDBOX_DIR: sandbox, SSCORPS_CONNECTOR_FAULT: opts.connectorFault ?? '', SSCORPS_MOCK_FAULT: opts.providerFault ?? '' });
-  const credential = (employee: string, role: 'worker' | 'verifier') => issueWorkloadCredential(KEYS.SSCORPS_WORKLOAD_KEY, employee, role, tenantId, [projectId], 600);
+  const credential = (employee: string, role: 'worker' | 'verifier', projects: string[] = [projectId]) =>
+    issueWorkloadCredential(KEYS.SSCORPS_WORKLOAD_KEY, employee, role, tenantId, projects, 600);
   const gateway: ChildProcess = spawn('uv', ['run', '--project', 'runtime', 'python', '-m', 'sscorps_runtime.drive', 'gateway', String(gwPort)],
     { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise<void>((resolve, reject) => {

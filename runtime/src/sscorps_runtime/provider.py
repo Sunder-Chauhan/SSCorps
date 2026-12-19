@@ -32,6 +32,7 @@ class MockProvider:
         # fault: "" | "unavailable" | "reject_first_review" (tests: one review per title asks for changes)
         self.fault = fault
         self._reviewed: set[str] = set()
+        self._failed_once: set[str] = set()
 
     def generate(self, purpose: str, payload: dict[str, Any]) -> Completion:
         if self.fault == "unavailable":
@@ -55,6 +56,11 @@ class MockProvider:
                 output = json.dumps({"decision": "pass", "findings": []})
         else:
             step = str(payload.get("step", ""))
+            # Test hook (mock provider only): a step named "mock:fail-once" fails with a non-connection
+            # error the first time, to exercise the gateway's release path (VER-P6R2-003).
+            if step == "mock:fail-once" and step not in self._failed_once:
+                self._failed_once.add(step)
+                raise RuntimeError("mock provider internal error")
             digest = hashlib.sha256(prompt.encode()).hexdigest()[:12]
             output = f"Completed: {step}. Result reference {digest}."
         return Completion(self.model_id, output, _tokens(prompt), _tokens(output))

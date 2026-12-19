@@ -45,10 +45,10 @@ async function human(deps: ApiDeps, req: IncomingMessage): Promise<HumanPrincipa
   return p;
 }
 
-async function workload(deps: ApiDeps, req: IncomingMessage, role: WorkloadClaims['role']): Promise<{ employeeId: string }> {
+async function workload(deps: ApiDeps, req: IncomingMessage, role: WorkloadClaims['role']): Promise<{ employeeId: string; projectIds: string[] }> {
   const c = verifyTokenSignature(bearer(req), deps.workloadKey) as WorkloadClaims | undefined;
   if (!c || c.kind !== 'workload' || c.role !== role || c.tenant_id !== deps.tenantId || typeof c.exp !== 'number' || c.exp * 1000 <= Date.now()
-    || !Array.isArray(c.project_ids) || c.project_ids.length === 0) {
+    || !Array.isArray(c.project_ids) || c.project_ids.length === 0 || !c.project_ids.every((x) => typeof x === 'string')) {
     throw new HttpError(401, 'AUTH_FAILED', 'invalid workload credential');
   }
   // The subject must be an active AI employee whose role class fits the credential (VER-P6R-002).
@@ -56,7 +56,7 @@ async function workload(deps: ApiDeps, req: IncomingMessage, role: WorkloadClaim
   const emp = e.rows[0];
   const fits = role === 'verifier' ? emp?.role_class === 'verifier' : ['maker', 'senior_reviewer', 'lead'].includes(emp?.role_class ?? '');
   if (emp?.status !== 'active' || !fits) throw new HttpError(401, 'AUTH_FAILED', 'credential subject is not an active employee in this role');
-  return { employeeId: c.sub };
+  return { employeeId: c.sub, projectIds: c.project_ids };
 }
 
 const obj = (b: unknown): Record<string, unknown> => {
@@ -165,23 +165,23 @@ export function buildApi(deps: ApiDeps): Router {
     const w = await workload(deps, req, 'worker'); const b = obj(body ?? {});
     const mode = (b.mode ?? 'work') as 'work' | 'review' | 'effects';
     if (!['work', 'review', 'effects'].includes(mode)) throw new HttpError(400, 'INVALID_REQUEST', 'mode');
-    const claim = await run(() => claimTask(deps.pool, deps.engine, { employeeId: w.employeeId, tenantId: t, workerId: String(b.worker_id ?? w.employeeId) }, mode));
+    const claim = await run(() => claimTask(deps.pool, deps.engine, { employeeId: w.employeeId, tenantId: t, workerId: String(b.worker_id ?? w.employeeId), projectIds: w.projectIds }, mode));
     return claim ? ok(claim) : ok({ task: null });
   });
   r.add('POST', '/v1/work/:id/submit', async (req, body, { id = '' }) => {
     const w = await workload(deps, req, 'worker'); const b = obj(body);
     const input: Parameters<typeof submitArtifact>[3] = { taskId: id, attemptId: str(b, 'attempt_id'), content: obj(b.content), claims: (b.claims ?? []) as never };
-    return ok({ artifact_digest: await run(() => submitArtifact(deps.pool, w.employeeId, t, input)) });
+    return ok({ artifact_digest: await run(() => submitArtifact(deps.pool, w.employeeId, t, input, w.projectIds)) });
   });
   r.add('POST', '/v1/work/:id/review', async (req, body, { id = '' }) => {
     const w = await workload(deps, req, 'worker'); const b = obj(body);
     return ok({ state: await run(() => reviewVerdict(deps.pool, w.employeeId, t, { taskId: id, attemptId: str(b, 'attempt_id'), digest: str(b, 'artifact_digest'),
-      decision: str(b, 'decision') as 'pass', findings: Array.isArray(b.findings) ? b.findings : [] })) });
+      decision: str(b, 'decision') as 'pass', findings: Array.isArray(b.findings) ? b.findings : [] }, w.projectIds)) });
   });
   r.add('POST', '/v1/work/settle', async (req) => { await workload(deps, req, 'worker'); return ok({ changed: await run(() => settleEffects(deps.pool, t)) }); });
   r.add('POST', '/v1/verification/:id/completed', async (req, _b, { id = '' }) => {
     const w = await workload(deps, req, 'verifier');
-    return ok({ state: await run(() => verificationCompleted(deps.pool, w.employeeId, t, id)) });
+    return ok({ state: await run(() => verificationCompleted(deps.pool, w.employeeId, t, id, w.projectIds)) });
   });
   return router;
 }

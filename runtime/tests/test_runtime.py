@@ -109,3 +109,13 @@ def test_mock_provider_is_deterministic_and_plans_tier4_publish() -> None:
     assert [t["requires_tier4"] for t in plan["tasks"]] == [False, False, True]
     with pytest.raises(ConnectionError):
         MockProvider("unavailable").generate("step", {})
+
+
+def test_ai_workloads_refuse_trusted_settings() -> None:
+    """VER-P6R2-002: a worker or verifier never starts with the owner URL or a signing key in reach."""
+    from sscorps_runtime.cli import refuse_trusted_settings
+
+    refuse_trusted_settings({"SSCORPS_RUNTIME_DATABASE_URL": "x", "SSCORPS_WORKLOAD_CREDENTIAL": "c", "SSCORPS_TOKEN_KEY": ""})
+    for name in ("SSCORPS_DATABASE_URL", "SSCORPS_WORKLOAD_KEY", "SSCORPS_TOKEN_KEY", "SSCORPS_CONTROL_DATABASE_URL"):
+        with pytest.raises(SystemExit, match=name):
+            refuse_trusted_settings({"SSCORPS_RUNTIME_DATABASE_URL": "x", name: "secret"})

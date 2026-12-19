@@ -102,6 +102,10 @@ class Gateway:
             else:
                 self._refuse_if_project_held(tx, project)
             # Claim the key before the provider call, so two concurrent requests never both call it (VER-P6R-007).
+            # A pending claim older than any request can live was left by a crashed gateway: take it over.
+            tx.run("""DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k
+                      AND result_digest = 'pending' AND created_at < now() - interval '5 minutes'""",
+                   t=self.cfg.tenant_id, s=replay_scope, k=key)
             claimed = tx.one(
                 """INSERT INTO exec.idempotency_key (tenant_id, project_id, scope, key, result_digest, result)
                    VALUES (cast(:t as uuid), cast(:p as uuid), :s, :k, 'pending', '{"pending": true}')
@@ -126,49 +130,54 @@ class Gateway:
                 tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
                        t=self.cfg.tenant_id, s=replay_scope, k=key)
                 raise GatewayError(402, "BUDGET_EXCEEDED", "project budget exhausted")
-        started = time.monotonic()
+        # Any failure between claiming the key and recording the result releases both the key and the
+        # budget reservation, so a retry is possible and nothing is charged twice (VER-P6R2-003).
         try:
+            started = time.monotonic()
             out: Completion = self.provider.generate(purpose, payload)
-        except ConnectionError as e:
+            latency = int((time.monotonic() - started) * 1000)
+            cost = COST_PER_TOKEN * (out.input_tokens + out.output_tokens)
+            output_digest = "sha256:" + hashlib.sha256(out.output.encode()).hexdigest()
+            with self.lock, scoped(self.con, scope) as tx:
+                tx.run(
+                    """INSERT INTO finops.usage_record (tenant_id, project_id, task_id, employee_id, model_id, input_tokens,
+                       output_tokens, cost, latency_ms) VALUES (cast(:t as uuid), cast(:p as uuid),
+                       (SELECT id FROM work.task WHERE id = cast(:task as uuid)), :e, :m, :i, :o, :c, :l)""",
+                    t=self.cfg.tenant_id, p=project, task=claims["task_id"], e=claims["sub"], m=out.model_id,
+                    i=out.input_tokens, o=out.output_tokens, c=str(cost), l=latency,
+                )
+                tx.run("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
+                          WHERE project_id = cast(:p as uuid)""",
+                       r=str(RESERVATION), c=str(cost), p=project)
+                event = {
+                    "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
+                    "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,
+                    "output_digest": output_digest, "output": out.output[:20000], "employee_id": claims["sub"],
+                    "attempt_id": claims["attempt_id"], "idempotency_key": key,
+                }
+                ev = tx.one(
+                    """INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type,
+                       actor_kind, actor_id, source, payload, prev_hash, hash)
+                       VALUES (cast(:t as uuid), cast(:p as uuid), cast(:s as uuid), 0, 'ModelCallCompleted', 'system', 'model-gateway',
+                       'telemetry', cast(:pl as jsonb), '', '') RETURNING event_id::text AS id""",
+                    t=self.cfg.tenant_id, p=project, s=claims["task_id"], pl=json.dumps(event),
+                )
+                result = {"output": out.output, "event_id": ev["id"] if ev else "", "output_digest": output_digest}
+                tx.run(
+                    """UPDATE exec.idempotency_key SET result_digest = :d, result = cast(:r as jsonb)
+                       WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k""",
+                    t=self.cfg.tenant_id, s=replay_scope, k=key, d=output_digest, r=json.dumps(result),
+                )
+            return result
+        except Exception as e:
             with self.lock, scoped(self.con, scope) as tx:
                 tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
                        r=str(RESERVATION), p=project)
                 tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
                        t=self.cfg.tenant_id, s=replay_scope, k=key)
-            raise GatewayError(503, "PROVIDER_UNAVAILABLE", str(e)) from e
-        latency = int((time.monotonic() - started) * 1000)
-        cost = COST_PER_TOKEN * (out.input_tokens + out.output_tokens)
-        output_digest = "sha256:" + hashlib.sha256(out.output.encode()).hexdigest()
-        with self.lock, scoped(self.con, scope) as tx:
-            tx.run(
-                """INSERT INTO finops.usage_record (tenant_id, project_id, task_id, employee_id, model_id, input_tokens,
-                   output_tokens, cost, latency_ms) VALUES (cast(:t as uuid), cast(:p as uuid),
-                   (SELECT id FROM work.task WHERE id = cast(:task as uuid)), :e, :m, :i, :o, :c, :l)""",
-                t=self.cfg.tenant_id, p=project, task=claims["task_id"], e=claims["sub"], m=out.model_id,
-                i=out.input_tokens, o=out.output_tokens, c=str(cost), l=latency,
-            )
-            tx.run("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
-                      WHERE project_id = cast(:p as uuid)""",
-                   r=str(RESERVATION), c=str(cost), p=project)
-            event = {
-                "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
-                "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,
-                "output_digest": output_digest, "output": out.output[:20000], "employee_id": claims["sub"],
-                "attempt_id": claims["attempt_id"], "idempotency_key": key,
-            }
-            ev = tx.one(
-                """INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type, actor_kind, actor_id, source, payload, prev_hash, hash)
-                   VALUES (cast(:t as uuid), cast(:p as uuid), cast(:s as uuid), 0, 'ModelCallCompleted', 'system', 'model-gateway',
-                   'telemetry', cast(:pl as jsonb), '', '') RETURNING event_id::text AS id""",
-                t=self.cfg.tenant_id, p=project, s=claims["task_id"], pl=json.dumps(event),
-            )
-            result = {"output": out.output, "event_id": ev["id"] if ev else "", "output_digest": output_digest}
-            tx.run(
-                """UPDATE exec.idempotency_key SET result_digest = :d, result = cast(:r as jsonb)
-                   WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k""",
-                t=self.cfg.tenant_id, s=replay_scope, k=key, d=output_digest, r=json.dumps(result),
-            )
-        return result
+            if isinstance(e, ConnectionError):
+                raise GatewayError(503, "PROVIDER_UNAVAILABLE", str(e)) from e
+            raise GatewayError(502, "PROVIDER_FAILED", type(e).__name__) from e
 
     @staticmethod
     def _refuse_if_stopped(tx: Tx, employee: str, project: str) -> None:

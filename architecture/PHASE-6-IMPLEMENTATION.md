@@ -88,7 +88,7 @@ Maker fixes for [SSC-VAL-P6-002](../validation/M5-INDEPENDENT-REREVIEW.md), in m
 | Finding | Fix | Test |
 |---|---|---|
 | `VER-P6R-001` High | A definer trigger `sec.guard_bound_write` on `verification_record`, `checkpoint` and `runtime_memory`. For bound sessions: a verifier records only its own verdict, on its assigned task, in `IN_VERIFICATION`, on the current digest; a checkpoint is written only under the writer's own active lease; memory is written and deleted only by its owner. `begin_dispatch` requires the pass of the task's assigned verifier. | `security.test.ts` (bound sessions …) |
-| `VER-P6R-002` High | One allow-list of environment variables per process kind (`childEnv` in `@sscorps/adapters`), used by the CLI supervisor and the test harness. Workers and verifiers get only their own database URL, URLs and their credential; never a key or the owner URL. The control plane and `sec.bind_workload` check the subject is an active employee whose role class fits the credential role. | `remediation.test.ts` (child settings); `cli.test.ts`; `security.test.ts` |
+| `VER-P6R-002` High | One allow-list of environment variables per process kind (`childEnv` in `@sscorps/adapters`), used by the test harness. (Correction, per SSC-VAL-P6-003: at `614201e` no CLI supervisor used it yet, and `cli.test.ts` did not test it; see §7.) Workers and verifiers get only their own database URL, URLs and their credential; never a key or the owner URL. The control plane and `sec.bind_workload` check the subject is an active employee whose role class fits the credential role. | `remediation.test.ts` (child settings); `security.test.ts` |
 | `VER-P6R-003` Medium | The credential carries `project_ids`; the binding stores them; `sec.project_ids()` returns them for bound sessions and ignores the process's setting. Every project must belong to the credential's tenant. | `security.test.ts` |
 | `VER-P6R-004` Medium | Capability tokens carry `purposes` (contract change); claims get `step` or `review`, the AI CEO gets `plan` or `chat`. `plan` and `chat` calls check project holds. Telemetry events record purpose, employee and idempotency key; the verifier accepts only the maker's `step` call for that step in the current rework cycle. | `test_runtime.py`; hallucination benchmark; `remediation.test.ts` |
 | `VER-P6R-005` Low | Migration 0008 refuses to run while any emergency stop is active. | — (migration guard) |
@@ -102,3 +102,15 @@ Residual risks added by this round:
 
 - One binding key per database (`sec.binding_key`). Several workspaces on one database share it. Per-tenant keys come with the vault decision (`OQ-ARC-05`).
 - On one developer machine, every process runs as the same OS user and can read `.env`. The allow-list keeps settings out of child environments, but it is not OS-level isolation. Production needs separate service accounts and a secret store.
+
+## 7. Remediation of the M5 re-review 2 (SSC-VAL-P6-003)
+
+The reviewer found M5 "ready for Human CEO approval" with three new findings. The maker fixed all three. These are maker claims; no one has verified them independently yet.
+
+| Finding | Fix | Test |
+|---|---|---|
+| `VER-P6R2-001` Medium | `workload()` returns the credential's `project_ids`. Claim, submit, review and verification-complete run under those projects (`scopeOf(..., projectIds)`), so RLS hides every other project of the tenant. | `remediation.test.ts`: a project-A credential never gets the project-B task, and submitting to it returns 404; the same employee, credentialed for B, claims it. |
+| `VER-P6R2-002` Low | The runtime refuses to start a worker or verifier whose environment holds a trusted-only setting: the owner, control, gateway or audit database URL, or the workload, token or session key. This applies to `sscorps-worker`, `sscorps-verifier` and the test driver. The supervisor that starts each process through `childEnv` ships with the Phase 9 CLI (`sscorps start`). | `test_runtime.py` (refusal); the end-to-end suites still pass through the guard. |
+| `VER-P6R2-003` Low | Any failure between claiming the key and recording the result (a provider error of any type, or a database error while settling) releases both the key and the budget reservation. A connection failure returns 503; anything else returns 502 `PROVIDER_FAILED`. A `pending` claim older than 5 minutes, left by a crashed gateway, is taken over. | `remediation.test.ts`: a non-connection provider error returns 502, `spent` is unchanged, and the retry with the same key succeeds. |
+
+Residual risk: if the gateway crashes between reserving the budget and settling, the 0.05 reservation stays in `spent`. This errs in the safe direction (it overstates spending) and is reconciled from `finops.usage_record` in production.

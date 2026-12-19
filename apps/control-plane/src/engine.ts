@@ -32,9 +32,10 @@ function actorOf(p: Principal): Actor {
   return p.kind === 'human' ? 'human' : p.kind === 'employee' ? 'ai' : 'system';
 }
 
-export function scopeOf(p: Principal, tenantId: string, projectId?: string): Scope {
+export function scopeOf(p: Principal, tenantId: string, projects?: string | readonly string[]): Scope {
   const s: Scope = { tenantId, actorKind: p.kind, actorId: p.id };
-  if (projectId) s.projectIds = [projectId];
+  const list = typeof projects === 'string' ? [projects] : projects;
+  if (list?.length) s.projectIds = [...list];
   if (p.kind === 'human') {
     s.actorRole = p.roles.join(',');
     if (p.stepUpAt) s.stepUpAt = p.stepUpAt;
@@ -127,10 +128,12 @@ async function sweepExpiredLeases(c: Client): Promise<void> {
   }
 }
 
-export async function claimTask(pool: Pool, cfg: EngineConfig, worker: { employeeId: string; tenantId: string; workerId: string },
-  mode: ClaimMode): Promise<Claim | null> {
+// projectIds: the workload credential's projects. Workloads see and act only in those projects
+// (VER-P6R2-001); trusted callers (tests, the Command Center) may omit them.
+export async function claimTask(pool: Pool, cfg: EngineConfig,
+  worker: { employeeId: string; tenantId: string; workerId: string; projectIds?: readonly string[] }, mode: ClaimMode): Promise<Claim | null> {
   const p: Principal = { kind: 'system', id: `scheduler:${worker.workerId}` };
-  return withScope(pool, scopeOf(p, worker.tenantId), async (c) => {
+  return withScope(pool, scopeOf(p, worker.tenantId, worker.projectIds), async (c) => {
     await sweepExpiredLeases(c);
     const stop = await c.query(`SELECT 1 FROM org.runtime_control WHERE stopped AND (scope = 'global' OR (scope = 'employee' AND scope_id = $1))`, [worker.employeeId]);
     // Project-scope stops are enforced per task through sec.task_blocked().
@@ -198,9 +201,10 @@ async function endAttempt(c: Client, attemptId: string, status: string): Promise
 export interface Claimed { claim: string; quote?: string; evidence_refs: { kind: 'event'; id: string }[] }
 
 export async function submitArtifact(pool: Pool, employeeId: string, tenantId: string,
-  input: { taskId: string; attemptId: string; content: Record<string, unknown>; claims: Claimed[]; openRisks?: string[]; untestedScope?: string[] }): Promise<string> {
+  input: { taskId: string; attemptId: string; content: Record<string, unknown>; claims: Claimed[]; openRisks?: string[]; untestedScope?: string[] },
+  projectIds?: readonly string[]): Promise<string> {
   const p: Principal = { kind: 'employee', id: employeeId };
-  return withScope(pool, scopeOf(p, tenantId), async (c) => {
+  return withScope(pool, scopeOf(p, tenantId, projectIds), async (c) => {
     let t = await lockTask(c, input.taskId);
     if (t.maker_id !== employeeId) throw new EngineError('DENIED', 'only the assigned maker submits');
     if (t.state !== 'RUNNING') throw new EngineError('INVALID_REQUEST', `task is ${t.state}`);
@@ -226,9 +230,10 @@ export async function submitArtifact(pool: Pool, employeeId: string, tenantId: s
 
 // ---------------------------------------------------------------- review (ReviewVerdict)
 export async function reviewVerdict(pool: Pool, reviewerId: string, tenantId: string,
-  input: { taskId: string; attemptId: string; digest: string; decision: 'pass' | 'changes_requested'; findings: unknown[] }): Promise<TaskState> {
+  input: { taskId: string; attemptId: string; digest: string; decision: 'pass' | 'changes_requested'; findings: unknown[] },
+  projectIds?: readonly string[]): Promise<TaskState> {
   const p: Principal = { kind: 'employee', id: reviewerId };
-  return withScope(pool, scopeOf(p, tenantId), async (c) => {
+  return withScope(pool, scopeOf(p, tenantId, projectIds), async (c) => {
     const t = await lockTask(c, input.taskId);
     if (t.senior_reviewer_id !== reviewerId || t.maker_id === reviewerId) throw new EngineError('SEPARATION_VIOLATION', 'reviewer must be the assigned non-maker');
     if (t.state !== 'IN_REVIEW') throw new EngineError('INVALID_REQUEST', `task is ${t.state}`);
@@ -280,8 +285,9 @@ async function advanceVerified(c: Client, taskId: string): Promise<TaskState> {
   return (await transition(c, t, 'COMPLETED', SYSTEM, 'verified_cleared_no_effects')).state;
 }
 
-export async function verificationCompleted(pool: Pool, verifierId: string, tenantId: string, taskId: string): Promise<TaskState> {
-  return withScope(pool, scopeOf({ kind: 'employee', id: verifierId }, tenantId), async (c) => {
+export async function verificationCompleted(pool: Pool, verifierId: string, tenantId: string, taskId: string,
+  projectIds?: readonly string[]): Promise<TaskState> {
+  return withScope(pool, scopeOf({ kind: 'employee', id: verifierId }, tenantId, projectIds), async (c) => {
     const t = await lockTask(c, taskId);
     if (t.verifier_id !== verifierId) throw new EngineError('DENIED', 'not the assigned verifier');
     const v = await c.query<{ overall: string }>('SELECT overall FROM assurance.verification_record WHERE task_id = $1 AND artifact_digest = $2 AND verifier_id = $3 ORDER BY created_at DESC LIMIT 1',

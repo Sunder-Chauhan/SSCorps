@@ -139,6 +139,12 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     expect(pair.map((r) => r.status).sort()).toEqual(pair.some((r) => r.status === 409) ? [200, 409] : [200, 200]);
     const calls = await h.owner.query(`SELECT 1 FROM exec.events WHERE stream_id = $1 AND event_type = 'ModelCallCompleted' AND payload->>'idempotency_key' = $2`, [id, `${id}:gw-2`]);
     expect(calls.rowCount).toBe(1);
+    // VER-P6R2-003: a provider error that is not a connection failure releases the key and the reservation.
+    const spent = async () => Number((await h.owner.query('SELECT spent FROM finops.budget WHERE project_id = $1', [h.projectId])).rows[0]?.spent);
+    const before = await spent();
+    expect((await gen('step', 'mock:fail-once')).status).toBe(502);
+    expect(await spent()).toBeCloseTo(before, 4);
+    expect((await gen('step', 'mock:fail-once')).status).toBe(200); // the same key is retried, not stuck IN_PROGRESS
     // A lost lease ends model access.
     await h.owner.query("UPDATE exec.attempt SET lease_expires_at = now() - interval '1 second' WHERE task_id = $1", [id]);
     expect((await gen('step', 'gw-3')).status).toBe(409);
@@ -147,5 +153,22 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, reason: 'gateway test' })).status).toBe(200);
     expect((await gen('step', 'gw-1')).status).toBe(423);
     expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, stopped: false, reason: 'done' })).status).toBe(200);
+  });
+
+  it('VER-P6R2-001: a workload acts only in its credential\'s projects', async () => {
+    const other = randomUUID(); const directive = randomUUID(); const id = randomUUID();
+    await h.owner.query(`INSERT INTO work.project (id, tenant_id, name) VALUES ($1, $2, 'Other project')`, [other, h.tenantId]);
+    await h.owner.query(`INSERT INTO work.directive (id, tenant_id, project_id, objective, budget_ceiling, created_by, status)
+      VALUES ($1, $2, $3, 'project isolation', 1, 'human:ceo', 'active')`, [directive, h.tenantId, other]);
+    await h.owner.query(`INSERT INTO work.task (id, tenant_id, project_id, directive_id, department_id, title, state, maker_id, senior_reviewer_id, verifier_id, spec)
+      VALUES ($1, $2, $3, $4, 'marketing', 'Other project task', 'READY', 'mkt-maker-01', 'mkt-reviewer-01', 'cqo-verifier-02', '{"steps":["s"],"effects":[]}')`,
+    [id, h.tenantId, other, directive]);
+    const mine = h.credential('mkt-maker-01', 'worker');
+    const claim = await h.call('POST', '/v1/work/claim', mine, { mode: 'work', worker_id: 'iso' });
+    expect((claim.body.task as { id?: string } | null)?.id).not.toBe(id); // never the task in a project the credential does not name
+    const submit = await h.call('POST', `/v1/work/${id}/submit`, mine, { attempt_id: randomUUID(), content: {}, claims: [] });
+    expect(submit.status).toBe(404);
+    const theirs = await h.call('POST', '/v1/work/claim', h.credential('mkt-maker-01', 'worker', [other]), { mode: 'work', worker_id: 'iso' });
+    expect((theirs.body.task as { id: string }).id).toBe(id); // the same employee, credentialed for that project, gets it
   });
 });
