@@ -9,10 +9,10 @@ from sscorps_runtime.verifier import quote_matches
 def test_redacts_recognisable_personal_data_and_secrets() -> None:
     text = ("Mail ana.p+test@example.co.uk or call +44 20 7946 0958. Card 4111 1111 1111 1111, "
             "IBAN GB82 WEST 1234 5698 7654 32, SSN 123-45-6789, PAN ABCDE1234F, Aadhaar 2345 6789 0124, "
-            "NINO AB123456C, key sk-abcdefghijklmnop, db postgres://u:pw@host/db")
+            "NINO AB123456C, key sk-abcdefghijklmnop, db postgres://u:local-dev-only@host/db")
     out = redact_personal(text)
     for raw in ["ana.p+test@example.co.uk", "7946 0958", "4111 1111 1111 1111", "GB82 WEST", "123-45-6789",
-                "ABCDE1234F", "2345 6789 0124", "AB123456C", "sk-abcdefghijklmnop", ":pw@"]:
+                "ABCDE1234F", "2345 6789 0124", "AB123456C", "sk-abcdefghijklmnop", "local-dev-only"]:
         assert raw not in out, raw
     for label in ["email", "phone", "card", "iban", "us-ssn", "in-pan", "in-aadhaar", "uk-nino", "secret"]:
         assert f"[REDACTED:{label}]" in out, label
