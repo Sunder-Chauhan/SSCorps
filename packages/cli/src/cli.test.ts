@@ -4,6 +4,9 @@ import { childEnv } from '@sscorps/adapters';
 import { PUBLIC_DEV_PASSWORDS, usesPublicPassword } from '@sscorps/db';
 import { dbUrl, generatedDefaults, mergeEnv, parseEnv } from './env.ts';
 import { parseManifest } from './onboarding.ts';
+import { createPool } from '@sscorps/db';
+import { seedTenant } from '@sscorps/db/testing';
+import { discoverWork } from './commands.ts';
 
 describe('sscorps CLI', () => {
   it('lists the Phase 9 commands', () => {
@@ -71,5 +74,20 @@ describe('sscorps CLI', () => {
     expect(env.SSCORPS_DB_OWNER_PASSWORD).toBe(decodeURIComponent(new URL(env.SSCORPS_DATABASE_URL ?? '').password));
     const mine = { SSCORPS_DATABASE_URL: dbUrl('sscorps_owner', 'operator-chosen-owner-pw') };
     expect(parseEnv(mergeEnv(tpl, mine, generatedDefaults(mine)).text).SSCORPS_DB_OWNER_PASSWORD).toBe('operator-chosen-owner-pw');
+  });
+});
+
+describe.skipIf(!process.env.SSCORPS_DATABASE_URL)('sscorps start (database)', () => {
+  it('finds the workspace\'s projects through RLS, as the tenant-wide supervisor (pilot finding)', async () => {
+    const owner = createPool(process.env.SSCORPS_DATABASE_URL ?? '');
+    try {
+      const { tenantId, projectId } = await seedTenant(owner);
+      const { employees, projects } = await discoverWork(process.env.SSCORPS_CONTROL_DATABASE_URL ?? '', tenantId);
+      expect(projects).toEqual([projectId]);
+      expect(employees.length).toBeGreaterThan(0);
+      expect(employees.some((e) => e.role_class === 'executive')).toBe(false);
+    } finally {
+      await owner.end();
+    }
   });
 });

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { childEnv, LocalIdentityAdapter, type HumanRole, type ProcessKind } from '@sscorps/adapters';
 import { issueWorkloadCredential } from '@sscorps/contracts';
-import { createPool, PUBLIC_DEV_PASSWORDS, usesPublicPassword } from '@sscorps/db';
+import { createPool, PUBLIC_DEV_PASSWORDS, usesPublicPassword, withScope } from '@sscorps/db';
 import { generatedDefaults, mergeEnv, parseEnv, type EnvMap } from './env.ts';
 import { onboardProject } from './onboarding.ts';
 
@@ -161,22 +161,31 @@ export function session(root: string, role: HumanRole, stepUp: boolean, name = `
 interface Proc { label: string; child: ChildProcess }
 
 /** `sscorps start`: control plane, gateway, one worker per AI employee, verifiers and the Command Center. */
+/**
+ * What the supervisor runs: the active AI employees and the workspace's active projects (onboarded ones
+ * included, at most 50 per credential). Read as the tenant-wide system actor, because RLS shows an
+ * unscoped connection nothing (the pilot found `start` crashing on an empty project list).
+ */
+export async function discoverWork(controlUrl: string, tenantId: string): Promise<{ employees: { id: string; role_class: string }[]; projects: string[] }> {
+  const control = createPool(controlUrl);
+  try {
+    return await withScope(control, { tenantId, actorKind: 'system', actorId: 'supervisor' }, async (c) => ({
+      employees: (await c.query<{ id: string; role_class: string }>(
+        `SELECT id, role_class FROM org.employee WHERE status = 'active' AND role_class <> 'executive' ORDER BY id`)).rows,
+      projects: (await c.query<{ id: string }>(`SELECT p.id::text AS id FROM work.project p WHERE p.tenant_id = $1 AND p.status = 'active'
+        ORDER BY p.id LIMIT 50`, [tenantId])).rows.map((r) => r.id),
+    }));
+  } finally {
+    await control.end();
+  }
+}
+
 export async function start(root: string, opts: { ui?: boolean } = {}): Promise<() => void> {
   const env = readEnv(root);
   requireLocal(env);
   const all = { ...(process.env as EnvMap), ...env };
-  const control = createPool(env.SSCORPS_CONTROL_DATABASE_URL ?? '');
-  let employees: { id: string; role_class: string }[];
-  let projects: string[];
-  try {
-    employees = (await control.query<{ id: string; role_class: string }>(
-      `SELECT id, role_class FROM org.employee WHERE status = 'active' AND role_class <> 'executive' ORDER BY id`)).rows;
-    // Workers serve every active project of this workspace (onboarded ones included), at most 50 per credential.
-    projects = (await control.query<{ id: string }>(`SELECT p.id::text AS id FROM work.project p WHERE p.tenant_id = $1 AND p.status = 'active'
-      ORDER BY p.id LIMIT 50`, [env.SSCORPS_TENANT_ID])).rows.map((r) => r.id);
-  } finally {
-    await control.end();
-  }
+  const { employees, projects } = await discoverWork(env.SSCORPS_CONTROL_DATABASE_URL ?? '', env.SSCORPS_TENANT_ID ?? '');
+  if (!projects.length) throw new Error('No active project in this workspace. Run `sscorps install`, or `sscorps onboard <manifest>`.');
   const procs: Proc[] = [];
   const launch = (label: string, kind: ProcessKind, cmd: string, args: string[], extra: EnvMap = {}) => {
     const [c, a, shell] = cmd === process.execPath ? [cmd, args, false] : shellArgs(cmd, args);
@@ -187,17 +196,7 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
     child.on('exit', (code) => console.log(`[${label}] exited ${code ?? ''}`));
     procs.push({ label, child });
   };
-  launch('control', 'control', process.execPath, [join('apps', 'control-plane', 'src', 'main.ts')]);
-  launch('gateway', 'gateway', 'uv', ['run', '--project', 'runtime', 'sscorps-gateway']);
-  // The supervisor holds the workload key; each AI process receives only its own credential.
-  for (const e of employees) {
-    const role = e.role_class === 'verifier' ? 'verifier' : 'worker';
-    const credential = issueWorkloadCredential(env.SSCORPS_WORKLOAD_KEY ?? '', e.id, role, env.SSCORPS_TENANT_ID ?? '', projects);
-    launch(e.id, role, 'uv', ['run', '--project', 'runtime', role === 'verifier' ? 'sscorps-verifier' : 'sscorps-worker'],
-      { SSCORPS_WORKLOAD_CREDENTIAL: credential });
-  }
-  if (opts.ui !== false) launch('command-center', 'ui', 'pnpm', ['--filter', '@sscorps/command-center', 'dev']);
-  return () => {
+  const stop = () => {
     for (const p of procs) {
       if (p.child.exitCode !== null || !p.child.pid) continue;
       // uv and pnpm start their own children; end each whole tree.
@@ -205,4 +204,23 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
       else p.child.kill('SIGTERM');
     }
   };
+  try {
+    // Credentials first: a failure here must not leave half a company running.
+    const creds = employees.map((e) => {
+      const role = e.role_class === 'verifier' ? 'verifier' as const : 'worker' as const;
+      return { e, role, credential: issueWorkloadCredential(env.SSCORPS_WORKLOAD_KEY ?? '', e.id, role, env.SSCORPS_TENANT_ID ?? '', projects) };
+    });
+    launch('control', 'control', process.execPath, [join('apps', 'control-plane', 'src', 'main.ts')]);
+    launch('gateway', 'gateway', 'uv', ['run', '--project', 'runtime', 'sscorps-gateway']);
+    // The supervisor holds the workload key; each AI process receives only its own credential.
+    for (const { e, role, credential } of creds) {
+      launch(e.id, role, 'uv', ['run', '--project', 'runtime', role === 'verifier' ? 'sscorps-verifier' : 'sscorps-worker'],
+        { SSCORPS_WORKLOAD_CREDENTIAL: credential });
+    }
+    if (opts.ui !== false) launch('command-center', 'ui', 'pnpm', ['--filter', '@sscorps/command-center', 'dev']);
+  } catch (e) {
+    stop();
+    throw e;
+  }
+  return stop;
 }
