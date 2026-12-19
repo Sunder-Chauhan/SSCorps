@@ -3,11 +3,12 @@ name = "sscorps-runtime"
 version = "0.1.0"
 description = "SSCorps agent runtime: worker, gateway and verifier process roles (ADR-ARC-001/002)."
 requires-python = ">=3.12"
-license = "LicenseRef-Proprietary"
+license = "Apache-2.0"
 dependencies = [
     "pydantic==2.14.4",
     "pg8000==1.31.8",
     "jsonschema==4.26.0",
+    "anthropic==2.23.0",
 ]
 
 [dependency-groups]

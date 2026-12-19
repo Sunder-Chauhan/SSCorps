@@ -28,7 +28,8 @@ export function hasFreshStepUp(principal: HumanPrincipal, now: Date = new Date()
   return age >= 0 && age <= STEP_UP_WINDOW_MS;
 }
 
-interface SessionClaims { sub: string; roles: HumanRole[]; exp: number; step_up_at?: number }
+// kind and aud bind a session to this one use, so no other token signed elsewhere can pass as one (VER-P8-CISO-008).
+interface SessionClaims { kind: 'human'; aud: 'sscorps-control'; sub: string; roles: HumanRole[]; exp: number; step_up_at?: number }
 
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
 
@@ -45,7 +46,7 @@ export class LocalIdentityAdapter implements IdentityAdapter {
   issue(sub: string, roles: HumanRole[], opts: { ttlSeconds?: number; stepUp?: boolean; now?: Date } = {}): string {
     const now = opts.now ?? new Date();
     const ttl = Math.min(opts.ttlSeconds ?? 3600, 8 * 3600);
-    const claims: SessionClaims = { sub, roles, exp: Math.floor(now.getTime() / 1000) + ttl };
+    const claims: SessionClaims = { kind: 'human', aud: 'sscorps-control', sub, roles, exp: Math.floor(now.getTime() / 1000) + ttl };
     if (opts.stepUp) claims.step_up_at = now.getTime();
     const body = b64(JSON.stringify(claims));
     return `${body}.${this.sign(body)}`;
@@ -63,6 +64,7 @@ export class LocalIdentityAdapter implements IdentityAdapter {
     } catch {
       return undefined;
     }
+    if (claims.kind !== 'human' || claims.aud !== 'sscorps-control') return undefined;
     if (typeof claims.exp !== 'number' || claims.exp * 1000 <= now.getTime()) return undefined;
     const principal: HumanPrincipal = { kind: 'human', id: claims.sub, roles: claims.roles };
     if (typeof claims.step_up_at === 'number') principal.stepUpAt = new Date(claims.step_up_at);

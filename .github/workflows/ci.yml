@@ -13,10 +13,11 @@ concurrency:
 jobs:
   gates:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
-        image: pgvector/pgvector:pg17
+        # Same digest as deploy/compose.yaml (VER-P8-CISO-007).
+        image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
         env:
           POSTGRES_USER: sscorps_owner
           POSTGRES_PASSWORD: local-dev-only
@@ -58,5 +59,12 @@ jobs:
           uvx --from pip-audit==2.10.1 pip-audit --strict --progress-spinner off -r "$RUNNER_TEMP/req.txt"
       - name: Database setup
         run: pnpm db:migrate && pnpm db:dev-roles
+      # SSCORPS_BENCH runs the load test, which guards the atomic budget reservation (VER-P8R2-004).
       - name: Quality gates
+        env:
+          SSCORPS_BENCH: '1'
         run: pnpm run check
+      - name: Builds
+        run: |
+          pnpm --filter ./apps/command-center run build
+          pnpm --filter ./packages/cli run build

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { usage } from './cli.ts';
 import { childEnv } from '@sscorps/adapters';
 import { PUBLIC_DEV_PASSWORDS, usesPublicPassword } from '@sscorps/db';
-import { dbUrl, generatedDefaults, mergeEnv, parseEnv } from './env.ts';
+import { dbUrl, generatedDefaults, mergeEnv, parseEnv, splitSecrets, stripSecretLines } from './env.ts';
 import { parseManifest } from './onboarding.ts';
 import { createPool } from '@sscorps/db';
 import { seedTenant } from '@sscorps/db/testing';
@@ -20,6 +20,17 @@ describe('sscorps CLI', () => {
     expect(env).toEqual({ SSCORPS_ENV: 'development', SSCORPS_TOKEN_KEY: 'mine', SSCORPS_CONTROL_URL: 'http://127.0.0.1:8787', SSCORPS_TENANT_ID: 't' });
     expect(added.sort()).toEqual(['SSCORPS_ENV', 'SSCORPS_TENANT_ID']);
     expect(text.startsWith('# c\n')).toBe(true);
+  });
+
+  it('D7: secrets go to the encrypted store, never to .env', () => {
+    const text = 'SSCORPS_ENV=development\nSSCORPS_TOKEN_KEY=abc\nSSCORPS_DATABASE_URL=postgres://x\n# keep\nSSCORPS_CONTROL_URL=http://127.0.0.1:8787\n';
+    expect(stripSecretLines(text)).toBe('SSCORPS_ENV=development\n# keep\nSSCORPS_CONTROL_URL=http://127.0.0.1:8787\n');
+    const { config, secrets } = splitSecrets(parseEnv(text));
+    expect(Object.keys(secrets).sort()).toEqual(['SSCORPS_DATABASE_URL', 'SSCORPS_TOKEN_KEY']);
+    expect(Object.keys(config).sort()).toEqual(['SSCORPS_CONTROL_URL', 'SSCORPS_ENV']);
+    for (const name of Object.keys(generatedDefaults())) {
+      if (!['SSCORPS_ENV', 'SSCORPS_TENANT_ID', 'SSCORPS_PROJECT_ID'].includes(name)) expect(Object.keys(splitSecrets({ [name]: 'v' }).secrets)).toEqual([name]);
+    }
   });
 
   it('generates strong keys and fresh ids', () => {

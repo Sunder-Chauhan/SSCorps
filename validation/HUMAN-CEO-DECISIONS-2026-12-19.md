@@ -56,3 +56,22 @@ Under D5 the Human CEO also holds `CLO`. A `CLO` assurance given by the same per
 
 - It does not approve production deployment, package publishing, client contact or spend.
 - It does not mark the 12 production gaps in `SSC-VAL-P9-001` §4 as closed.
+
+## 4. Later decisions, 2026-12-19
+
+These were made by the Human CEO in the same conversation, after the request "solve all the paths, ready this for production". The scope was confirmed by the CEO's own answers to a scoping question. They resolve the "Not decided" items above, except where noted.
+
+| # | Decision | Effect |
+|---|---|---|
+| D6 | Model provider (`OQ-ARC-04`): **Anthropic Claude** (Messages API). | A real provider adapter is built with a hard `max_tokens` cap, so a call's cost can never exceed its reservation (CISO-004). It stays switched off until the Human CEO puts an API key in the secret store. No spend is authorised by this decision. |
+| D7 | Secret store (`OQ-ARC-05`): **an encrypted local file** behind `SecretAdapter`, with the key held outside the repository. A cloud vault can be added later. | `sscorps` stores secrets encrypted, not in plaintext `.env`. The supervisor gives each process only the secrets its role needs. |
+| D8 | Identity provider (`OQ-ARC-01`): **a generic OIDC adapter**, tested locally against a self-hosted **Keycloak** (Apache-2.0). | Human logins in production use OIDC. HMAC sessions stay development-only. |
+| D9 | Outbound licence (`CLO-005`): **Apache-2.0**, decided by the Human CEO as `CLO`. | `LICENSE` (the canonical, unmodified Apache-2.0 text), `NOTICE`, the licence fields in every manifest, and a `THIRD-PARTY-NOTICES.txt` in every build artifact (`CLO-006`). |
+
+Still open:
+
+- `CLO-007`: the `sscorps` name and trademark position, and contributor terms (DCO or CLA) before any npm publish.
+- Qualified legal counsel review of D9 and of privacy (`CLO-008`). DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW.
+- Spend authorisation, a production deployment target, and the `CISO`/`CQO` confirmations.
+
+Nothing here deploys, publishes or spends.

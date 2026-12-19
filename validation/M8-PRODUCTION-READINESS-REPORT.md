@@ -67,6 +67,32 @@ Each item says who must act. "Code" items can be built in a later phase once aut
 | 11 | PILOT-002 supervisor cleanup; real connectors (all effects are sandbox-only today); deployment target and backups. | Code + Human CEO |
 | 12 | Milestone decisions: `M4`–`M6` were approved on 2026-12-19. `M7` and `M8` were approved on 2026-12-19, once SSC-VAL-P8-005 met the condition (SSC-VAL-P9-002 D1, D2). | Done |
 
+### 4.1 Status after the production-readiness work of 2026-12-19
+
+Built on `feat/phase-5-9-mvp` after decisions D6–D9 (SSC-VAL-P9-002 §4). Every row is the **maker's own check**: tests, the full gate and live local runs. None of it is independent verification, and no `CISO`, `CLO` or `CQO` clearance is claimed.
+
+| # | Status | Evidence (commit; maker check) | Still needed |
+|---|---|---|---|
+| 1 | Provider chosen (D6). No spend authorised. | — | Human CEO stores a key (`sscorps secrets set ANTHROPIC_API_KEY`) and authorises spend. All quality and cost figures are still the mock's. |
+| 2 | Code done; corrected after independent verification. | `135d76b`, `05a894c`: hard `max_tokens` from the reservation. Billed refusals and truncated answers are now charged at real cost, a lost answer is charged the whole reservation, and the SDK never retries. Before `05a894c` that spend went unrecorded and one call could cost up to 3× its reservation. | CISO review. The server-side refusal fallback is deliberately not used: a declined attempt and its rescue are both billed, which would break the bound. |
+| 3 | Code done. | `65ba856`: AES-256-GCM store, key outside the repo (owner-only ACL), per-zone injection. | CISO review. Separate OS service accounts per zone are not built. |
+| 4 | Code done; live sign-in passed locally. | `209d8e9`, `1db99c1`, `2dc5d54` (production needs an https issuer; discovery must match it; algorithm bound to key type): OIDC (RS256/ES256, JWKS, exact issuer, audience, PKCE S256, step-up via `auth_time`). Local Keycloak: sign-in, then 16 of 16 API calls 200. | CISO review; a production IdP and its users. |
+| 5 | Code done. | `eea203b`: keyed hash chain, writer recorded by the database, denied requests audited with the human principal; `sscorps audit verify`. | CISO review. The database owner can still rebuild the chain, so the head must be anchored outside the database (the backup prints it). |
+| 6 | Not started. | — | Code, then CISO and an ADR. |
+| 7 | Redaction code done (maker-checked). | `1f686f8`: secrets, email, international phone, Luhn cards, mod-97 IBANs, US SSN, UK NINO, Indian PAN, Verhoeff Aadhaar, applied before memory and the event log (`2dc5d54` widened card and IBAN matching). | Raw model output is still kept in the insert-only `exec.checkpoint` (`worker.py`), and directive objectives in insert-only audit detail (`orchestrator.ts`); it cannot be erased. No name detection, no privacy schema (consent, subject keys, erasure). The CLO condition "no real personal data" stands. DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW. |
+| 8 | Licence adopted (D9). | `0c539e8`, `4891d09`: Apache-2.0, notices in every build; the licence gate now also covers the build backend and container images. | CLO: three exceptions PENDING (pathspec MPL-2.0 in the build backend; pgvector and Keycloak images), CLO-007, counsel review. |
+| 9 | Unchanged. | — | CISO, CLO, CQO assurance on proposed `ADR-ARC-015`. |
+| 10 | Code done. | `877f731`, `209d8e9`: API CSP `default-src 'none'`, `frame-ancestors 'none'`, session `kind`/`aud`, credential `jti`, Postgres and Keycloak pinned by digest. | CISO review. |
+| 11 | Supervisor cleanup and backups done; connectors and deployment not started. | `877f731`: every child watches the supervisor (only the Python watcher on Windows is safe against PID reuse; the Node and Vite watchers poll the PID); after a hard kill of the supervisor alone, all ports were free within 6 s. `030dff5`: encrypted backup, verified before it is kept; a test restore into a separate database matched row counts and its audit chain verified. | Real connectors; a deployment target (Human CEO). |
+
+### 4.2 Independent verification of §4.1 (2026-12-19)
+
+A fresh-context verifier (not the maker) checked §4.1 against the code. CONFIRMED: secret store, OIDC checks, audit chain for non-owner roles, backup/restore input handling, API headers, `quote_matches`. It reported nine SUSPECTED defects.
+
+- Fixed by the maker (`05a894c`, `2dc5d54`), each with a test: defects 1 and 2 (billed failures dropped from the budget; SDK retries), and 4–7 and 9 (plain-http issuer, `--into` without a name, backup over a broken chain, redaction formats, GCM tag length). These fixes have **not** been re-verified independently.
+- Open: defect 3 (raw output in insert-only tables, row 7) and defect 8 (PID reuse in the Node and Vite watchers, row 11).
+- CANNOT_VERIFY: the `PRICES` table against Anthropic's published prices.
+
 ## 5. Expansion plan (proposed, not started)
 
 1. **Real-model evaluation.** Once item 1 is decided, re-run the M7 suites against the chosen provider with a small authorised budget. Publish real hallucination, cost and latency numbers with their own labels.

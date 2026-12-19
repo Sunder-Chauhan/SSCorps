@@ -1,7 +1,7 @@
 """MemoryAdapter (ADR-ARC-005): bounded, non-authoritative semantic memory.
 
 Memory is a hint store only. It never holds task state, approvals or evidence, and nothing
-reads it to decide a gate. Entries are capped per employee and redacted of secret-like text.
+reads it to decide a gate. Entries are capped per employee and redacted of secrets and recognisable personal data (privacy.py).
 The embedding is a local feature hash (64 dims) until an embedding provider is chosen (OQ-ARC-04).
 """
 
@@ -13,10 +13,10 @@ import re
 from typing import Any
 
 from .db import bound
+from .privacy import redact_personal
 
 DIMS = 64
 MAX_ENTRIES_PER_EMPLOYEE = 200
-_SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|://[^/\s:]+:[^@\s]+@)")
 
 
 def embed(text: str) -> list[float]:
@@ -39,7 +39,7 @@ class MemoryStore:
 
     def remember(self, project: str, content: str, source_task: str | None = None) -> None:
         # Tenant and employee come from the verified credential binding, never from the caller.
-        text = _SECRET.sub("[REDACTED]", content)[:4000]
+        text = redact_personal(content)[:4000]  # secrets and personal data (VER-P8-CLO-008)
         with bound(self.con, self.credential, (project,)) as tx:
             tx.run(
                 """INSERT INTO knowledge.runtime_memory (tenant_id, project_id, employee_id, content, embedding, source_task_id)

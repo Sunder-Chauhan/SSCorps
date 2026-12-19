@@ -14,7 +14,9 @@ import { HttpError, Router } from './http.ts';
 import { chatWithAiCeo, createDirective, directiveReport, type ModelClient } from './orchestrator.ts';
 import type { Principal } from './pdp.ts';
 
-export interface ApiDeps { pool: Pool; identity: IdentityAdapter; model: ModelClient; engine: EngineConfig; workloadKey: string; tenantId: string }
+/** Public sign-in settings the Command Center needs for the OIDC code + PKCE flow (D8). No secrets. */
+interface AuthConfig { issuer: string; clientId: string; audience: string }
+export interface ApiDeps { pool: Pool; identity: IdentityAdapter; model: ModelClient; engine: EngineConfig; workloadKey: string; tenantId: string; auth?: AuthConfig }
 
 const STATUS: Record<string, number> = {
   DENIED: 403, AUTH_FAILED: 401, NOT_FOUND: 404, INVALID_REQUEST: 400, SCHEMA_VIOLATION: 422, SEPARATION_VIOLATION: 409,
@@ -39,9 +41,13 @@ function bearer(req: IncomingMessage): string {
   return h.slice(7);
 }
 
+// The authenticated human of each request, so a refusal is audited against the person refused (PILOT-003).
+const authenticated = new WeakMap<IncomingMessage, HumanPrincipal>();
+
 async function human(deps: ApiDeps, req: IncomingMessage): Promise<HumanPrincipal> {
   const p = await deps.identity.verify(bearer(req));
   if (!p) throw new HttpError(401, 'AUTH_FAILED', 'invalid or expired session');
+  authenticated.set(req, p);
   return p;
 }
 
@@ -81,10 +87,12 @@ export function buildApi(deps: ApiDeps): Router {
           return await handler(req, body, params);
         } catch (e) {
           if (e instanceof HttpError && [401, 403, 423].includes(e.status)) {
+            const who = authenticated.get(req);
             await withScope(deps.pool, { tenantId: t, actorKind: 'system', actorId: 'control-plane' }, (c) => c.query(
               `INSERT INTO audit.audit_event (tenant_id, actor_kind, actor_id, action, subject_type, subject_id, decision, detail)
-               VALUES ($1, 'system', 'control-plane', $2, 'route', $3, 'denied', $4)`,
-              [t, `${method} ${path}`, path, { code: e.code, reason: e.message.slice(0, 200) }])).catch(() => undefined);
+               VALUES ($1, $2, $3, $4, 'route', $5, 'denied', $6)`,
+              [t, who ? 'human' : 'system', who?.id ?? 'unauthenticated', `${method} ${path}`, path,
+                { code: e.code, reason: e.message.slice(0, 200), ...(who ? { roles: who.roles } : {}) }])).catch(() => undefined);
           }
           throw e;
         }
@@ -94,6 +102,9 @@ export function buildApi(deps: ApiDeps): Router {
   const run = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { return wrap(e); } };
 
   r.add('GET', '/health', async () => ok({ status: 'ok', service: 'control-plane' }));
+  r.add('GET', '/v1/auth/config', async () => ok(deps.auth
+    ? { mode: 'oidc', issuer: deps.auth.issuer, client_id: deps.auth.clientId, audience: deps.auth.audience }
+    : { mode: 'local' }));
 
   // ---- human: directives, approvals, holds, controls
   r.add('POST', '/v1/directives', async (req, body) => {
@@ -154,7 +165,7 @@ export function buildApi(deps: ApiDeps): Router {
   read('/v1/employees', `SELECT id, department_id, title, role_class, ai_tier, status FROM org.employee ORDER BY department_id, id`, 'telemetry');
   read('/v1/usage', `SELECT employee_id, model_id, count(*)::int AS calls, sum(input_tokens)::int AS input_tokens, sum(output_tokens)::int AS output_tokens,
       sum(cost)::text AS cost FROM finops.usage_record GROUP BY employee_id, model_id ORDER BY sum(cost) DESC`, 'telemetry');
-  read('/v1/soc', `SELECT id, actor_kind, actor_id, action, subject_type, subject_id, decision, detail, created_at FROM audit.audit_event
+  read('/v1/soc', `SELECT id, seq, writer_role, actor_kind, actor_id, action, subject_type, subject_id, decision, detail, created_at FROM audit.audit_event
       WHERE decision IN ('denied', 'stopped', 'lifted') OR action IN ('PlaceHold', 'ReleaseHold', 'RecordSideEffectResult', 'DispatchSideEffect')
       ORDER BY id DESC LIMIT 200`, 'telemetry');
   r.add('POST', '/v1/chat', async (req, body) => {

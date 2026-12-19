@@ -102,6 +102,10 @@ export async function createDirective(deps: OrchestratorDeps, human: Principal, 
   if (!input.objective.trim() || input.objective.length > 4000) throw new EngineError('INVALID_REQUEST', 'objective must be 1–4000 characters');
   if (!(input.budget >= 0 && input.budget <= 100_000)) throw new EngineError('INVALID_REQUEST', 'budget out of range');
   const directiveId = await withScope(deps.pool, scopeOf(human, tenantId, input.projectId), async (c) => {
+    // A held project takes no new directive and no budget increase (VER-P8R2-002); the gateway refuses the plan
+    // call too, but by then the directive row and the budget would already be committed.
+    const held = await c.query(`SELECT 1 FROM assurance.hold WHERE released_at IS NULL AND subject_type = 'project' AND subject_id = $1 LIMIT 1`, [input.projectId]);
+    if (held.rowCount) throw new EngineError('HELD', 'project is on hold');
     const d = await c.query<{ id: string }>(`INSERT INTO work.directive (tenant_id, project_id, objective, budget_ceiling, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
       [tenantId, input.projectId, input.objective, input.budget, human.id]);
     await c.query(`INSERT INTO finops.budget (tenant_id, project_id, ceiling) VALUES ($1, $2, $3)

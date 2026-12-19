@@ -1,6 +1,7 @@
 // Pure helpers for the CLI: .env handling and per-process environments. No I/O here, so the rules
 // that keep secrets out of AI processes are unit-tested (VER-P6-002).
 import { randomBytes, randomUUID } from 'node:crypto';
+import { isSecretName } from '@sscorps/adapters';
 import { PUBLIC_DEV_PASSWORDS, usesPublicPassword } from '@sscorps/db';
 
 export type EnvMap = Record<string, string>;
@@ -46,6 +47,7 @@ export function generatedDefaults(current: EnvMap = {}): EnvMap {
     SSCORPS_SESSION_KEY: key(),
     SSCORPS_TOKEN_KEY: key(),
     SSCORPS_WORKLOAD_KEY: key(),
+    SSCORPS_KEYCLOAK_ADMIN_PASSWORD: key(),
   };
   for (const [name, role] of Object.entries(DB_URLS)) out[name] = dbUrl(role, key());
   const keep = current.SSCORPS_DATABASE_URL && !usesPublicPassword(current.SSCORPS_DATABASE_URL);
@@ -80,4 +82,20 @@ export function mergeEnv(template: string, current: EnvMap, defaults: EnvMap): {
     if (!seen.has(name) && unset(current[name])) { lines.push(`${name}=${value}`); added.push(name); }
   }
   return { text: lines.join('\n').replace(/\n*$/, '\n'), added };
+}
+
+/** Split a full environment into .env config and store secrets (D7): secrets never stay in .env. */
+export function splitSecrets(values: EnvMap): { config: EnvMap; secrets: EnvMap } {
+  const config: EnvMap = {};
+  const secrets: EnvMap = {};
+  for (const [k, v] of Object.entries(values)) (isSecretName(k) ? secrets : config)[k] = v;
+  return { config, secrets };
+}
+
+/** .env text with every secret line removed (comments and order kept). */
+export function stripSecretLines(text: string): string {
+  return text.split(/\r?\n/).filter((raw) => {
+    const m = /^([A-Z0-9_]+)=/.exec(raw.trim());
+    return !m || !isSecretName(m[1] ?? '');
+  }).join('\n').replace(/\n*$/, '\n');
 }

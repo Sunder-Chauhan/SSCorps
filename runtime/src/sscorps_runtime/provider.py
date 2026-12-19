@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 
@@ -29,14 +30,27 @@ class MockProvider:
     model_id = "mock-standard-1"
 
     def __init__(self, fault: str = "") -> None:
-        # fault: "" | "unavailable" | "reject_first_review" (tests: one review per title asks for changes)
+        # fault: "" | "unavailable" | "refusal" | "lost_answer" | "reject_first_review" (tests: one review per title asks for changes)
         self.fault = fault
         self._reviewed: set[str] = set()
         self._failed_once: set[str] = set()
 
-    def generate(self, purpose: str, payload: dict[str, Any]) -> Completion:
+    price_per_token = Decimal("0.000002")
+
+    def cost(self, out: Completion) -> Decimal:
+        return self.price_per_token * (out.input_tokens + out.output_tokens)
+
+    def generate(self, purpose: str, payload: dict[str, Any], max_cost: Decimal | None = None) -> Completion:
+        # The mock ignores max_cost on purpose: its "mock:expensive" hook must still be able to break
+        # the bound, so the gateway's detective overrun control stays tested (VER-P8-CISO-004).
         if self.fault == "unavailable":
             raise ConnectionError("mock provider unavailable")
+        if purpose == "step" and self.fault in ("refusal", "lost_answer"):
+            # Faults after the request was sent (VER-P10 billing): a billed refusal, and an answer that never came.
+            from .anthropic_provider import BilledFailure, OutcomeUnknown
+            if self.fault == "lost_answer":
+                raise OutcomeUnknown("mock: answer lost after sending")
+            raise BilledFailure("mock: model declined", Completion(self.model_id, "", 100, 7))
         prompt = json.dumps(payload, sort_keys=True)
         if purpose == "plan":
             output = json.dumps(self._plan(str(payload.get("objective", ""))), sort_keys=True)

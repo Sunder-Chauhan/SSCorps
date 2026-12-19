@@ -20,16 +20,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import anthropic
 from pydantic import ValidationError
 
+from .anthropic_provider import BilledFailure, BudgetTooSmallError, OutcomeUnknown
 from .canonical import canonical_json, verify_token_signature
 from .db import Scope, Tx, connect, scoped
 from .generated import CapabilityToken
+from .privacy import redact_personal
 from .provider import Completion, MockProvider
 
 MAX_TOKEN_TTL = 900
 MAX_BODY = 256 * 1024
-COST_PER_TOKEN = Decimal("0.000002")  # mock price; real prices come from the provider contract
 RESERVATION = Decimal("0.05")  # per-call budget reservation (upper bound for the mock provider)
 
 
@@ -143,9 +145,11 @@ class Gateway:
         # budget reservation, so a retry is possible and nothing is charged twice (VER-P6R2-003).
         try:
             started = time.monotonic()
-            out: Completion = self.provider.generate(purpose, payload)
+            # The reservation is the provider's hard cost cap: a real provider sizes max_tokens so the
+            # call cannot cost more (anthropic_provider.py); the overrun record below is the backstop.
+            out: Completion = self.provider.generate(purpose, payload, RESERVATION)
             latency = int((time.monotonic() - started) * 1000)
-            cost = COST_PER_TOKEN * (out.input_tokens + out.output_tokens)
+            cost = self.provider.cost(out)
             output_digest = "sha256:" + hashlib.sha256(out.output.encode()).hexdigest()
             with self.lock, scoped(self.con, scope) as tx:
                 tx.run(
@@ -175,7 +179,10 @@ class Gateway:
                 event = {
                     "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
                     "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,
-                    "output_digest": output_digest, "output": out.output[:20000], "employee_id": claims["sub"],
+                    "output_digest": output_digest, "employee_id": claims["sub"],
+                    # Insert-only log: keep a redacted copy for people; the digest still binds the exact output
+                    # (VER-P8-CLO-008). The unredacted result lives only in the erasable idempotency record.
+                    "output": redact_personal(out.output)[:20000], "output_redacted": True,
                     "attempt_id": claims["attempt_id"], "idempotency_key": key,
                 }
                 ev = tx.one(
@@ -193,12 +200,35 @@ class Gateway:
                 )
             return result
         except Exception as e:
+            # Money spent on a failed call is still spent. A billed failure is charged its real cost; a lost
+            # answer is charged the whole reservation (the most it can have cost). Only a call that certainly
+            # cost nothing gives the reservation back.
+            charged: tuple[str, int, int, Decimal] | None = None
+            if isinstance(e, BilledFailure):
+                c = e.completion
+                charged = (c.model_id, c.input_tokens, c.output_tokens, self.provider.cost(c))
+            elif isinstance(e, OutcomeUnknown):
+                charged = (getattr(self.provider, "model_id", "unknown"), 0, 0, RESERVATION)
             with self.lock, scoped(self.con, scope) as tx:
-                tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
-                       r=str(RESERVATION), p=project)
+                if charged is None:
+                    tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
+                           r=str(RESERVATION), p=project)
+                else:
+                    model_id, tokens_in, tokens_out, cost = charged
+                    tx.run(
+                        """INSERT INTO finops.usage_record (tenant_id, project_id, task_id, employee_id, model_id, input_tokens,
+                           output_tokens, cost, latency_ms) VALUES (cast(:t as uuid), cast(:p as uuid),
+                           (SELECT id FROM work.task WHERE id = cast(:task as uuid)), :e, :m, :i, :o, :c, 0)""",
+                        t=self.cfg.tenant_id, p=project, task=claims["task_id"], e=claims["sub"], m=model_id,
+                        i=tokens_in, o=tokens_out, c=str(cost),
+                    )
+                    tx.run("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
+                              WHERE project_id = cast(:p as uuid)""", r=str(RESERVATION), c=str(cost), p=project)
                 tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
                        t=self.cfg.tenant_id, s=replay_scope, k=key)
-            if isinstance(e, ConnectionError):
+            if isinstance(e, BudgetTooSmallError):
+                raise GatewayError(402, "BUDGET_EXCEEDED", "reservation too small for this prompt") from e
+            if isinstance(e, ConnectionError | anthropic.APIConnectionError | anthropic.RateLimitError):
                 raise GatewayError(503, "PROVIDER_UNAVAILABLE", str(e)) from e
             raise GatewayError(502, "PROVIDER_FAILED", type(e).__name__) from e
 

@@ -8,15 +8,18 @@ export type ProcessKind = 'control' | 'gateway' | 'worker' | 'verifier' | 'ui';
 // signing key and no database URL but their own role's.
 const ALLOW: Record<ProcessKind, readonly string[]> = {
   control: ['SSCORPS_ENV', 'SSCORPS_TENANT_ID', 'SSCORPS_CONTROL_DATABASE_URL', 'SSCORPS_SESSION_KEY', 'SSCORPS_TOKEN_KEY',
-    'SSCORPS_WORKLOAD_KEY', 'SSCORPS_GATEWAY_URL', 'SSCORPS_CONTROL_PORT'],
-  gateway: ['SSCORPS_ENV', 'SSCORPS_TENANT_ID', 'SSCORPS_GATEWAY_DATABASE_URL', 'SSCORPS_TOKEN_KEY', 'SSCORPS_SANDBOX_DIR', 'SSCORPS_GATEWAY_PORT'],
+    'SSCORPS_WORKLOAD_KEY', 'SSCORPS_GATEWAY_URL', 'SSCORPS_CONTROL_PORT', 'SSCORPS_OIDC_ISSUER', 'SSCORPS_OIDC_CLIENT_ID', 'SSCORPS_OIDC_AUDIENCE'],
+  gateway: ['SSCORPS_ENV', 'SSCORPS_TENANT_ID', 'SSCORPS_GATEWAY_DATABASE_URL', 'SSCORPS_TOKEN_KEY', 'SSCORPS_SANDBOX_DIR', 'SSCORPS_GATEWAY_PORT',
+    'SSCORPS_MODEL_PROVIDER', 'SSCORPS_MODEL_ID', 'ANTHROPIC_API_KEY'],
   worker: ['SSCORPS_ENV', 'SSCORPS_RUNTIME_DATABASE_URL', 'SSCORPS_CONTROL_URL', 'SSCORPS_GATEWAY_URL'],
   verifier: ['SSCORPS_ENV', 'SSCORPS_VERIFIER_DATABASE_URL', 'SSCORPS_CONTROL_URL'],
-  ui: ['SSCORPS_ENV'],
+  ui: ['SSCORPS_ENV', 'SSCORPS_OIDC_ISSUER'],
 };
 // Operating-system variables a child needs to start at all (PATH to find uv/node, Windows basics).
 const SYSTEM = ['PATH', 'Path', 'PATHEXT', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA',
-  'LOCALAPPDATA', 'PROGRAMDATA', 'UV_CACHE_DIR', 'PNPM_HOME'];
+  'LOCALAPPDATA', 'PROGRAMDATA', 'UV_CACHE_DIR', 'PNPM_HOME',
+  // Not a secret: lets each child exit when the supervisor dies (PILOT-002).
+  'SSCORPS_SUPERVISOR_PID'];
 
 export function childEnv(kind: ProcessKind, env: Record<string, string | undefined>, extra: EnvMap = {}): EnvMap {
   const out: EnvMap = {};
@@ -25,4 +28,19 @@ export function childEnv(kind: ProcessKind, env: Record<string, string | undefin
     if (v !== undefined) out[name] = v;
   }
   return { ...out, ...extra };
+}
+
+/**
+ * Exit when the sscorps supervisor (SSCORPS_SUPERVISOR_PID) is gone, so a supervisor killed without cleanup
+ * leaves nothing running (PILOT-002). Polls every 2 s; the timer does not keep the process alive.
+ */
+export function watchSupervisor(env: Record<string, string | undefined> = process.env, exit: (code: number) => void = (c) => process.exit(c)): void {
+  const pid = Number(env.SSCORPS_SUPERVISOR_PID ?? 0);
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  const timer = setInterval(() => {
+    try { process.kill(pid, 0); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ESRCH') { clearInterval(timer); exit(3); }
+    }
+  }, 2000);
+  timer.unref();
 }

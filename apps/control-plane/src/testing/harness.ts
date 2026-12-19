@@ -103,7 +103,11 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
           const line = stdout.trim().split('\n').pop() ?? '{}';
           let out: Record<string, unknown>;
           try { out = JSON.parse(line) as Record<string, unknown>; } catch { out = { raw: stdout }; }
-          if (code !== 0 && code !== 3) out.stderr = stderr;
+          if (code !== 0 && code !== 3) {
+            out.stderr = stderr;
+            // Visible in the test log: a silent runtime failure otherwise shows up only as a wrong state later.
+            console.error(`runtime ${role} ${args.join(' ')} exited ${code}:\n${stderr.slice(-4000)}`);
+          }
           resolve({ code: code ?? -1, out });
         });
       });

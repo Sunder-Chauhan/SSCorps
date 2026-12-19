@@ -1,6 +1,7 @@
 {
   "name": "sscorps",
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "private": true,
   "description": "SSCorps command-line interface: init, install and start a local Company OS.",
   "type": "module",
