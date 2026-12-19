@@ -47,6 +47,7 @@ export function generatedDefaults(current: EnvMap = {}): EnvMap {
     SSCORPS_SESSION_KEY: key(),
     SSCORPS_TOKEN_KEY: key(),
     SSCORPS_WORKLOAD_KEY: key(),
+    SSCORPS_KEYCLOAK_ADMIN_PASSWORD: key(),
   };
   for (const [name, role] of Object.entries(DB_URLS)) out[name] = dbUrl(role, key());
   const keep = current.SSCORPS_DATABASE_URL && !usesPublicPassword(current.SSCORPS_DATABASE_URL);

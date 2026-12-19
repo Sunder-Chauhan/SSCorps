@@ -30,7 +30,8 @@
     "contracts:check": "node tools/gen-contracts.mjs --check",
     "sscorps": "node packages/cli/src/cli.ts",
     "bench:pgvector": "node --env-file-if-exists=.env packages/db/src/bench-pgvector.ts",
-    "bench:hallucination": "uv run --project runtime python runtime/tests/test_hallucination_bench.py"
+    "bench:hallucination": "uv run --project runtime python runtime/tests/test_hallucination_bench.py",
+    "idp:up": "docker compose --env-file .env -f deploy/compose.yaml --profile oidc up -d keycloak"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

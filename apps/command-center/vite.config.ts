@@ -38,8 +38,10 @@ function thirdPartyNotices(): Plugin {
 }
 
 // CISO-008: the same CSP the control plane sends, so the dev server matches production.
+// connect-src also allows the OIDC issuer's origin (discovery + token endpoints, D8), when one is set.
+const IDP_ORIGIN = process.env.SSCORPS_OIDC_ISSUER ? new URL(process.env.SSCORPS_OIDC_ISSUER).origin : '';
 const CONTENT_SECURITY_POLICY =
-  "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+  `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'${IDP_ORIGIN ? ` ${IDP_ORIGIN}` : ''}; ` +
   "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 export default defineConfig({

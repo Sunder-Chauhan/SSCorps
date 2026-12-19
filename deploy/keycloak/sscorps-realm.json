@@ -1,0 +1,44 @@
+{
+  "realm": "sscorps",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "bruteForceProtected": true,
+  "accessTokenLifespan": 900,
+  "ssoSessionMaxLifespan": 28800,
+  "passwordPolicy": "length(14) and notUsername and notEmail",
+  "otpPolicyType": "totp",
+  "roles": {
+    "realm": [
+      { "name": "human_ceo", "description": "Human CEO: Tier 4 decisions" },
+      { "name": "human_admin", "description": "Human administrator" },
+      { "name": "developer", "description": "Human developer" },
+      { "name": "ciso", "description": "CISO office" },
+      { "name": "clo", "description": "CLO office" },
+      { "name": "cqo", "description": "CQO office" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "sscorps-command-center",
+      "name": "SSCorps Command Center",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://127.0.0.1:5173/"],
+      "webOrigins": ["http://127.0.0.1:5173"],
+      "attributes": { "pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "http://127.0.0.1:5173/" },
+      "protocolMappers": [
+        {
+          "name": "sscorps-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": { "included.custom.audience": "sscorps-api", "access.token.claim": "true", "id.token.claim": "false" }
+        }
+      ]
+    }
+  ]
+}

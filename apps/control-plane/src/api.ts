@@ -14,7 +14,9 @@ import { HttpError, Router } from './http.ts';
 import { chatWithAiCeo, createDirective, directiveReport, type ModelClient } from './orchestrator.ts';
 import type { Principal } from './pdp.ts';
 
-export interface ApiDeps { pool: Pool; identity: IdentityAdapter; model: ModelClient; engine: EngineConfig; workloadKey: string; tenantId: string }
+/** Public sign-in settings the Command Center needs for the OIDC code + PKCE flow (D8). No secrets. */
+export interface AuthConfig { issuer: string; clientId: string; audience: string }
+export interface ApiDeps { pool: Pool; identity: IdentityAdapter; model: ModelClient; engine: EngineConfig; workloadKey: string; tenantId: string; auth?: AuthConfig }
 
 const STATUS: Record<string, number> = {
   DENIED: 403, AUTH_FAILED: 401, NOT_FOUND: 404, INVALID_REQUEST: 400, SCHEMA_VIOLATION: 422, SEPARATION_VIOLATION: 409,
@@ -94,6 +96,9 @@ export function buildApi(deps: ApiDeps): Router {
   const run = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { return wrap(e); } };
 
   r.add('GET', '/health', async () => ok({ status: 'ok', service: 'control-plane' }));
+  r.add('GET', '/v1/auth/config', async () => ok(deps.auth
+    ? { mode: 'oidc', issuer: deps.auth.issuer, client_id: deps.auth.clientId, audience: deps.auth.audience }
+    : { mode: 'local' }));
 
   // ---- human: directives, approvals, holds, controls
   r.add('POST', '/v1/directives', async (req, body) => {

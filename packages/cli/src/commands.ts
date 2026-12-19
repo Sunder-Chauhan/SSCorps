@@ -38,7 +38,9 @@ function requireCheckout(root: string): void {
 }
 
 function requireLocal(env: EnvMap): void {
-  if (env.SSCORPS_ENV !== 'development') throw new Error('Local credentials run only with SSCORPS_ENV=development (OQ-ARC-01/05 are open).');
+  // Production needs a real identity provider (D8): without an OIDC issuer only development is allowed.
+  if (env.SSCORPS_ENV === 'production') { if (!env.SSCORPS_OIDC_ISSUER) throw new Error('SSCORPS_ENV=production requires SSCORPS_OIDC_ISSUER (D8).'); }
+  else if (env.SSCORPS_ENV !== 'development') throw new Error('SSCORPS_ENV must be development, or production with OIDC.');
   for (const name of ['SSCORPS_DATABASE_URL', 'SSCORPS_CONTROL_DATABASE_URL']) {
     const host = new URL(env[name] ?? 'postgres://invalid').hostname;
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) throw new Error(`${name} must point at a loopback host.`);

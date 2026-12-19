@@ -2,7 +2,7 @@
 // plane's database. AI-authored text is always shown as a claim, never as fact. Approvals, hold
 // releases and stop lifts are human actions; the UI asks for step-up when the PDP requires it.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { api, ApiError, session, splitBySource, whoAmI, type Listing, type Row } from './api.ts';
+import { api, ApiError, authConfig, beginLogin, completeLogin, session, splitBySource, whoAmI, type AuthConfig, type Listing, type Row } from './api.ts';
 
 const TABS = ['Overview', 'Approvals', 'Tasks', 'Activity', 'SOC', 'Audit', 'Budget', 'AI CEO', 'Controls'] as const;
 type Tab = (typeof TABS)[number];
@@ -61,7 +61,19 @@ export function App() {
   const [tab, setTab] = useState<Tab>('Overview');
   const [tick, setTick] = useState(0);
   const [notice, setNotice] = useState('');
+  const [auth, setAuth] = useState<AuthConfig | null>(null);
+  const [loginError, setLoginError] = useState('');
   const me = whoAmI(token);
+
+  // OIDC (D8): learn the sign-in mode, and finish a login when the identity provider redirects back.
+  useEffect(() => {
+    void authConfig().then(async (cfg) => {
+      setAuth(cfg);
+      if (cfg.mode === 'oidc' && await completeLogin(cfg).catch((e: unknown) => { setLoginError(String(e instanceof Error ? e.message : e)); return false; })) {
+        setToken(session.get());
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 3000);
@@ -83,11 +95,21 @@ export function App() {
     return (
       <main className="login">
         <h1>SSCorps Command Center</h1>
-        <p>Paste a local development session (from <code>sscorps session</code>). Sessions stay in this tab only.</p>
-        <form onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('t'); session.set(String(v ?? '')); setToken(session.get()); }}>
-          <textarea name="t" rows={4} aria-label="Session token" />
-          <button type="submit">Sign in</button>
-        </form>
+        {auth?.mode === 'oidc' ? (
+          <>
+            <p>Sign in with your organisation&apos;s identity provider. The session stays in this tab only.</p>
+            <button onClick={() => void beginLogin(auth).catch((e: unknown) => setLoginError(String(e instanceof Error ? e.message : e)))}>Sign in</button>
+          </>
+        ) : (
+          <>
+            <p>Paste a local development session (from <code>sscorps session</code>). Sessions stay in this tab only.</p>
+            <form onSubmit={(e) => { e.preventDefault(); const v = new FormData(e.currentTarget).get('t'); session.set(String(v ?? '')); setToken(session.get()); }}>
+              <textarea name="t" rows={4} aria-label="Session token" />
+              <button type="submit">Sign in</button>
+            </form>
+          </>
+        )}
+        {loginError && <p className="error" role="alert">{loginError}</p>}
         {token && <p className="error">That session is invalid or expired.</p>}
       </main>
     );
@@ -100,6 +122,7 @@ export function App() {
         <nav>{TABS.map((t) => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}</nav>
         <span className="who">
           {me.id} · {me.roles.join(', ')} · <span className={me.stepUpFresh ? 'ok' : 'warn'}>{me.stepUpFresh ? 'step-up fresh' : 'no step-up'}</span>
+          {auth?.mode === 'oidc' && !me.stepUpFresh && <button onClick={() => void beginLogin(auth, true)}>Step up</button>}
           <button onClick={() => { session.clear(); setToken(''); }}>Sign out</button>
         </span>
       </header>

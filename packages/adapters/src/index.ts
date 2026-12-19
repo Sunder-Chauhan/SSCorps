@@ -8,3 +8,5 @@ export {
   defaultKeyPath, EncryptedFileSecretAdapter, InjectedSecretAdapter, isSecretName, loadStoreKey, openSecrets, readStore,
   SECRET_NAMES, sealSecrets, writeStore,
 } from './secret-store.ts';
+export { OidcIdentityAdapter } from './oidc.ts';
+export type { OidcConfig } from './oidc.ts';
