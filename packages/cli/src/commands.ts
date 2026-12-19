@@ -3,7 +3,7 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { childEnv, defaultKeyPath, isSecretName, LocalIdentityAdapter, loadStoreKey, readStore, writeStore, type HumanRole, type ProcessKind } from '@sscorps/adapters';
+import { childEnv, defaultKeyPath, isSecretName, LocalIdentityAdapter, loadStoreKey, openBytes, readStore, sealBytes, writeStore, type HumanRole, type ProcessKind } from '@sscorps/adapters';
 import { issueWorkloadCredential } from '@sscorps/contracts';
 import { createPool, PUBLIC_DEV_PASSWORDS, usesPublicPassword, withScope } from '@sscorps/db';
 import { generatedDefaults, mergeEnv, parseEnv, splitSecrets, stripSecretLines, type EnvMap } from './env.ts';
@@ -293,6 +293,57 @@ export async function start(root: string, opts: { ui?: boolean; onFatal?: (code:
     throw e;
   }
   return stop;
+}
+
+// ------------------------------------------------------------------ backup and restore
+// pg_dump/pg_restore run inside the database container; nothing needs the Postgres client on the host.
+function compose(root: string, env: EnvMap, args: string[], input?: Buffer): Buffer {
+  const r = spawnSync('docker', ['compose', '--env-file', '.env', '-f', 'deploy/compose.yaml', ...args],
+    { cwd: root, env: { ...(process.env as EnvMap), ...env }, ...(input ? { input } : {}), maxBuffer: 2 ** 31 - 1 });
+  if (r.status !== 0) throw new Error(`docker compose ${args.slice(0, 4).join(' ')} failed: ${r.stderr?.toString().trim() || r.error?.message || r.status}`);
+  return r.stdout;
+}
+const DB_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
+
+/**
+ * `sscorps backup`: a full pg_dump, sealed with the store key (AES-256-GCM), written owner-only under
+ * .sscorps/backups. It is checked before it is kept: decrypted again and listed by pg_restore. The audit
+ * chain head is printed with it so the operator can anchor both together.
+ */
+export async function backup(root: string): Promise<{ file: string; bytes: number; entries: number; auditHead: string }> {
+  const env = readEnv(root);
+  const key = storeKey(env.SSCORPS_TENANT_ID ?? '');
+  const dump = compose(root, env, ['exec', '-T', 'postgres', 'pg_dump', '-U', 'sscorps_owner', '-d', 'sscorps', '-Fc']);
+  const sealed = sealBytes(dump, key);
+  const listing = compose(root, env, ['exec', '-T', 'postgres', 'pg_restore', '--list'], openBytes(sealed, key)).toString();
+  const entries = listing.split(/\r?\n/).filter((l) => l && !l.startsWith(';')).length;
+  if (entries === 0) throw new Error('backup check failed: pg_restore listed no entries');
+  const dir = join(root, '.sscorps', 'backups');
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `sscorps-${new Date().toISOString().replace(/[:.]/g, '-')}.dump.enc`);
+  writeFileSync(file, sealed, { mode: 0o600, flag: 'wx' });
+  const head = await auditVerify(root);
+  return { file, bytes: sealed.length, entries, auditHead: `seq ${head.headSeq} ${head.headHash}` };
+}
+
+/**
+ * `sscorps restore <file> --yes [--into <db>]`: replaces a database with a backup in one transaction.
+ * Without --into it overwrites the live database, so it needs --yes. --into restores into a separate
+ * database (created if missing), which is how a backup is test-restored without touching live data.
+ */
+export function restore(root: string, file: string, opts: { yes: boolean; into?: string }): { database: string } {
+  if (!opts.yes) throw new Error('restore replaces the target database; rerun with --yes');
+  const database = opts.into ?? 'sscorps';
+  if (!DB_NAME.test(database)) throw new Error('database name must be lowercase letters, digits and _');
+  const env = readEnv(root);
+  const dump = openBytes(readFileSync(file), storeKey(env.SSCORPS_TENANT_ID ?? ''));
+  if (opts.into) {
+    const exists = compose(root, env, ['exec', '-T', 'postgres', 'psql', '-U', 'sscorps_owner', '-d', 'postgres', '-tAc',
+      `SELECT 1 FROM pg_database WHERE datname = '${database}'`]).toString().trim();
+    if (!exists) compose(root, env, ['exec', '-T', 'postgres', 'createdb', '-U', 'sscorps_owner', database]);
+  }
+  compose(root, env, ['exec', '-T', 'postgres', 'pg_restore', '-U', 'sscorps_owner', '-d', database, '--clean', '--if-exists', '--single-transaction'], dump);
+  return { database };
 }
 
 /** `sscorps secrets list`: names only, never values. */

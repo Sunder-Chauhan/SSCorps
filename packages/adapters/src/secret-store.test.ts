@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EncryptedFileSecretAdapter, InjectedSecretAdapter, loadStoreKey, openSecrets, sealSecrets, writeStore } from './index.ts';
+import { EncryptedFileSecretAdapter, InjectedSecretAdapter, loadStoreKey, openBytes, openSecrets, sealBytes, sealSecrets, writeStore } from './index.ts';
 
 const key = Buffer.alloc(32, 7);
 
@@ -37,5 +37,20 @@ describe('encrypted secret store (D7)', () => {
     expect(await a.get('SSCORPS_TOKEN_KEY')).toBe('x');
     await expect(a.get('PATH')).rejects.toThrow(/not a secret name/);
     await expect(a.get('SSCORPS_SESSION_KEY')).rejects.toThrow(/not injected/);
+  });
+});
+
+describe('encrypted backups', () => {
+  it('round-trips, hides the dump and refuses a wrong key or any changed byte', () => {
+    const dump = Buffer.from('PGDMP fake dump with CREATE TABLE audit.audit_event and someone@example.com');
+    const sealed = sealBytes(dump, key);
+    expect(sealed.subarray(0, 5).toString()).toBe('SSCB1');
+    expect(sealed.includes(Buffer.from('someone@example.com'))).toBe(false);
+    expect(openBytes(sealed, key).equals(dump)).toBe(true);
+    expect(() => openBytes(sealed, Buffer.alloc(32, 8))).toThrow(/wrong key or tampered/);
+    const flipped = Buffer.from(sealed);
+    flipped[flipped.length - 1] = (flipped[flipped.length - 1] ?? 0) ^ 1;
+    expect(() => openBytes(flipped, key)).toThrow(/wrong key or tampered/);
+    expect(() => openBytes(Buffer.from('not a backup'), key)).toThrow(/Not an SSCorps backup/);
   });
 });

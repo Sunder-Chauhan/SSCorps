@@ -13,6 +13,8 @@ const COMMANDS = {
   doctor: 'Check node, pnpm, uv and docker',
   secrets: 'List secret names, or store one from stdin: sscorps secrets list | sscorps secrets set <NAME>',
   exec: 'Run a command with the secret store opened: sscorps exec -- pnpm run check',
+  backup: 'Write an encrypted, verified database backup to .sscorps/backups',
+  restore: 'Restore a backup: sscorps restore <file> --yes [--into <database>] (without --into it replaces the live database)',
   stop: 'Stop the processes a previous `sscorps start` left running (for example after a crash)',
   audit: 'Verify the tamper-evident audit chain and print its head: sscorps audit verify',
 } as const;
@@ -59,6 +61,20 @@ async function main(argv: string[]): Promise<number> {
       process.on('SIGTERM', end);
       console.log('SSCorps is starting. Command Center: http://127.0.0.1:5173  (Ctrl+C stops everything)');
       return new Promise<number>(() => undefined);
+    }
+    case 'backup': {
+      const b = await cmd.backup(root);
+      console.log(`Backup written and checked (${b.entries} entries, ${b.bytes} bytes, encrypted): ${b.file}`);
+      console.log(`Audit chain head at backup time: ${b.auditHead}. Keep the store key safe: without it the backup cannot be read.`);
+      return 0;
+    }
+    case 'restore': {
+      const file = argv[1];
+      if (!file || file.startsWith('--')) { console.error('usage: sscorps restore <file> --yes [--into <database>]'); return 2; }
+      const into = argv.includes('--into') ? argv[argv.indexOf('--into') + 1] : undefined;
+      const r = cmd.restore(root, file, { yes: argv.includes('--yes'), ...(into ? { into } : {}) });
+      console.log(`Restored into database ${r.database}.`);
+      return 0;
     }
     case 'stop': {
       console.log(`Stopped ${cmd.stopRecorded(root)} recorded process(es).`);

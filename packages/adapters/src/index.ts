@@ -7,7 +7,7 @@ export { childEnv } from './process-env.ts';
 export type { EnvMap, ProcessKind } from './process-env.ts';
 export {
   defaultKeyPath, EncryptedFileSecretAdapter, InjectedSecretAdapter, isSecretName, loadStoreKey, openSecrets, readStore,
-  SECRET_NAMES, sealSecrets, writeStore,
+  openBytes, SECRET_NAMES, sealBytes, sealSecrets, writeStore,
 } from './secret-store.ts';
 export { OidcIdentityAdapter } from './oidc.ts';
 export type { OidcConfig } from './oidc.ts';

@@ -46,6 +46,32 @@ export function openSecrets(text: string, key: Buffer): Record<string, string> {
   }
 }
 
+// Database backups (sscorps backup): binary AES-256-GCM with the store key. Layout: magic | iv(12) | tag(16) | data.
+const BACKUP_MAGIC = Buffer.from('SSCB1');
+const BACKUP_AAD = Buffer.from('sscorps-backup-v1');
+
+export function sealBytes(data: Buffer, key: Buffer): Buffer {
+  if (key.length !== 32) throw new Error('The secret-store key must be 32 bytes');
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  cipher.setAAD(BACKUP_AAD);
+  const body = Buffer.concat([cipher.update(data), cipher.final()]);
+  return Buffer.concat([BACKUP_MAGIC, iv, cipher.getAuthTag(), body]);
+}
+
+export function openBytes(sealed: Buffer, key: Buffer): Buffer {
+  if (!sealed.subarray(0, BACKUP_MAGIC.length).equals(BACKUP_MAGIC)) throw new Error('Not an SSCorps backup');
+  const at = BACKUP_MAGIC.length;
+  const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(at, at + 12));
+  decipher.setAAD(BACKUP_AAD);
+  decipher.setAuthTag(sealed.subarray(at + 12, at + 28));
+  try {
+    return Buffer.concat([decipher.update(sealed.subarray(at + 28)), decipher.final()]);
+  } catch (e) {
+    throw new Error('The backup could not be opened: wrong key or tampered file', { cause: e });
+  }
+}
+
 /** Where the key file lives when SSCORPS_MASTER_KEY is not set: the user's profile, outside the workspace. */
 export function defaultKeyPath(tenantId: string, env: Record<string, string | undefined> = process.env): string {
   // The home directory, not an app-managed profile folder, so uninstalling a tool never deletes the key.
