@@ -12,6 +12,7 @@ true; that is the senior reviewer's and the office gates' job.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from collections import Counter
@@ -25,7 +26,9 @@ PER_CLASS = 300
 
 
 def _event(eid: str, output: str, stream: str, source: str = "telemetry", etype: str = "ModelCallCompleted", **extra: Any) -> dict[str, Any]:
-    payload = {"output": output, "purpose": "step", "employee_id": "maker", "idempotency_key": f"{stream}:c0:step:0", **extra}
+    # As the gateway records it: the output and the digest of the exact output.
+    payload = {"output": output, "output_digest": "sha256:" + hashlib.sha256(output.encode()).hexdigest(),
+               "purpose": "step", "employee_id": "maker", "idempotency_key": f"{stream}:c0:step:0", **extra}
     return {"event_id": eid, "stream_id": stream, "event_type": etype, "source": source, "payload": payload}
 
 

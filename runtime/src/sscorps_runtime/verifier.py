@@ -15,11 +15,13 @@ not support the claim), CANNOT_VERIFY (no admissible evidence). Any non-CONFIRME
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any
 
 from .db import Tx, bound, connect, credential_subject
+from .privacy import redact_personal
 from .worker import artifact_content, claim_text, http_json
 
 
@@ -41,12 +43,21 @@ def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stre
     if p.get("purpose") != "step" or p.get("employee_id") != maker or p.get("idempotency_key") != f"{stream}:c{cycle}:step:{claim['step_seq']}":
         return {**base, "label": "CANNOT_VERIFY", "reason": "evidence is not the maker's call for this step and cycle"}
     quote = claim.get("quote")
-    if not isinstance(quote, str) or quote != str(e["payload"].get("output", "")):
+    if not isinstance(quote, str) or not quote_matches(quote, p):
         return {**base, "label": "SUSPECTED", "reason": "quoted output differs from the recorded model output"}
     seq = claim["step_seq"]
     if not 0 <= seq < len(steps) or claim.get("claim") != claim_text(seq, steps[seq]):
         return {**base, "label": "SUSPECTED", "reason": "claim text is not the platform sentence for this step"}
     return {**base, "label": "CONFIRMED", "evidence": e["event_id"]}
+
+
+def quote_matches(quote: str, payload: dict[str, Any]) -> bool:
+    """The quote is exactly the recorded output: its digest equals the gateway's output_digest, and the
+    event's human-readable copy is the quote as the gateway stores it (redacted since VER-P8-CLO-008)."""
+    if payload.get("output_digest") != "sha256:" + hashlib.sha256(quote.encode()).hexdigest():
+        return False
+    stored = (redact_personal(quote) if payload.get("output_redacted") else quote)[:20000]
+    return stored == str(payload.get("output", ""))
 
 
 def judge_artifact(claims: list[dict[str, Any]], per_claim: list[dict[str, Any]], steps: int, content: dict[str, Any],

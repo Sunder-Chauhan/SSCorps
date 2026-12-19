@@ -27,6 +27,7 @@ from .anthropic_provider import BudgetTooSmallError
 from .canonical import canonical_json, verify_token_signature
 from .db import Scope, Tx, connect, scoped
 from .generated import CapabilityToken
+from .privacy import redact_personal
 from .provider import Completion, MockProvider
 
 MAX_TOKEN_TTL = 900
@@ -178,7 +179,10 @@ class Gateway:
                 event = {
                     "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
                     "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,
-                    "output_digest": output_digest, "output": out.output[:20000], "employee_id": claims["sub"],
+                    "output_digest": output_digest, "employee_id": claims["sub"],
+                    # Insert-only log: keep a redacted copy for people; the digest still binds the exact output
+                    # (VER-P8-CLO-008). The unredacted result lives only in the erasable idempotency record.
+                    "output": redact_personal(out.output)[:20000], "output_redacted": True,
                     "attempt_id": claims["attempt_id"], "idempotency_key": key,
                 }
                 ev = tx.one(

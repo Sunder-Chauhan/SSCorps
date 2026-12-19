@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import time
@@ -11,7 +12,8 @@ import pytest
 
 from sscorps_runtime.canonical import canonical_json, sha256_digest, sign_token, verify_token_signature
 from sscorps_runtime.gateway import GatewayError, check_token
-from sscorps_runtime.memory import _SECRET, embed
+from sscorps_runtime.memory import embed
+from sscorps_runtime.privacy import redact_personal
 from sscorps_runtime.provider import MockProvider
 from sscorps_runtime.verifier import judge_artifact, judge_claim
 from sscorps_runtime.worker import artifact_content, claim_text
@@ -21,7 +23,8 @@ KEY = "unit-test-key-0123456789abcdef0123456789"
 
 
 def _event(output: str, stream: str = "s1", source: str = "telemetry", **payload: object) -> dict:
-    p = {"output": output, "purpose": "step", "employee_id": "maker", "idempotency_key": f"{stream}:c0:step:0", **payload}
+    p = {"output": output, "output_digest": "sha256:" + hashlib.sha256(output.encode()).hexdigest(),
+         "purpose": "step", "employee_id": "maker", "idempotency_key": f"{stream}:c0:step:0", **payload}
     return {"event_id": "e1", "stream_id": stream, "event_type": "ModelCallCompleted", "source": source, "payload": p}
 
 
@@ -106,7 +109,7 @@ def test_capability_token_checks() -> None:
 
 
 def test_memory_is_redacted_and_embedding_is_unit_length() -> None:
-    assert "[REDACTED]" in _SECRET.sub("[REDACTED]", "token ghp_" + "a" * 30)
+    assert "[REDACTED:secret]" in redact_personal("token ghp_" + "a" * 30)
     vec = embed("checkpoint recovery and verification")
     assert len(vec) == 64
     assert abs(sum(v * v for v in vec) - 1.0) < 1e-3
