@@ -39,7 +39,11 @@ function requireCheckout(root: string): void {
 
 function requireLocal(env: EnvMap): void {
   // Production needs a real identity provider (D8): without an OIDC issuer only development is allowed.
-  if (env.SSCORPS_ENV === 'production') { if (!env.SSCORPS_OIDC_ISSUER) throw new Error('SSCORPS_ENV=production requires SSCORPS_OIDC_ISSUER (D8).'); }
+  if (env.SSCORPS_ENV === 'production') {
+    if (!env.SSCORPS_OIDC_ISSUER) throw new Error('SSCORPS_ENV=production requires SSCORPS_OIDC_ISSUER (D8).');
+    // Over plain http anyone on the path could serve their own signing keys and forge logins.
+    if (!env.SSCORPS_OIDC_ISSUER.startsWith('https://')) throw new Error('SSCORPS_ENV=production requires an https SSCORPS_OIDC_ISSUER.');
+  }
   else if (env.SSCORPS_ENV !== 'development') throw new Error('SSCORPS_ENV must be development, or production with OIDC.');
   for (const name of ['SSCORPS_DATABASE_URL', 'SSCORPS_CONTROL_DATABASE_URL']) {
     const host = new URL(env[name] ?? 'postgres://invalid').hostname;
@@ -310,7 +314,7 @@ const DB_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
  * .sscorps/backups. It is checked before it is kept: decrypted again and listed by pg_restore. The audit
  * chain head is printed with it so the operator can anchor both together.
  */
-export async function backup(root: string): Promise<{ file: string; bytes: number; entries: number; auditHead: string }> {
+export async function backup(root: string): Promise<{ file: string; bytes: number; entries: number; auditHead: string; chainOk: boolean }> {
   const env = readEnv(root);
   const key = storeKey(env.SSCORPS_TENANT_ID ?? '');
   const dump = compose(root, env, ['exec', '-T', 'postgres', 'pg_dump', '-U', 'sscorps_owner', '-d', 'sscorps', '-Fc']);
@@ -323,7 +327,8 @@ export async function backup(root: string): Promise<{ file: string; bytes: numbe
   const file = join(dir, `sscorps-${new Date().toISOString().replace(/[:.]/g, '-')}.dump.enc`);
   writeFileSync(file, sealed, { mode: 0o600, flag: 'wx' });
   const head = await auditVerify(root);
-  return { file, bytes: sealed.length, entries, auditHead: `seq ${head.headSeq} ${head.headHash}` };
+  // The backup is kept either way (a copy of a tampered database is evidence), but a broken chain is reported.
+  return { file, bytes: sealed.length, entries, auditHead: `seq ${head.headSeq} ${head.headHash}`, chainOk: head.ok };
 }
 
 /**

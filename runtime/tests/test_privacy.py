@@ -18,6 +18,14 @@ def test_redacts_recognisable_personal_data_and_secrets() -> None:
         assert f"[REDACTED:{label}]" in out, label
 
 
+def test_catches_cards_glued_to_letters_dotted_and_lowercase_ibans() -> None:
+    # Found by independent verification, 2026-12-19.
+    for raw in ["ref 4111111111111111x", "card 4111.1111.1111.1111", "iban gb82 west 1234 5698 7654 32"]:
+        out = redact_personal(raw)
+        assert "[REDACTED:" in out, raw
+        assert "1111" not in out and "5698" not in out
+
+
 def test_leaves_ordinary_figures_and_ids_alone() -> None:
     text = ("Revenue grew 1234567890123 units; order 4111 1111 1111 1112 failed Luhn; "
             "Aadhaar-shaped 2345 6789 0123 fails Verhoeff; "

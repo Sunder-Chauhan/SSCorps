@@ -35,9 +35,12 @@ export function sealSecrets(values: Record<string, string>, key: Buffer): string
 export function openSecrets(text: string, key: Buffer): Record<string, string> {
   const s = JSON.parse(text) as Sealed;
   if (s.v !== 1 || s.alg !== 'A256GCM') throw new Error('Unknown secret-store format');
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(s.iv, 'base64'));
+  // A full 16-byte tag only: a truncated tag weakens forgery resistance for anyone who can write the file.
+  const iv = Buffer.from(s.iv, 'base64'); const tag = Buffer.from(s.tag, 'base64');
+  if (iv.length !== 12 || tag.length !== 16) throw new Error('The secret store could not be opened: wrong key or tampered file');
+  const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   decipher.setAAD(AAD);
-  decipher.setAuthTag(Buffer.from(s.tag, 'base64'));
+  decipher.setAuthTag(tag);
   try {
     const plain = Buffer.concat([decipher.update(Buffer.from(s.data, 'base64')), decipher.final()]).toString('utf8');
     return JSON.parse(plain) as Record<string, string>;
@@ -62,7 +65,8 @@ export function sealBytes(data: Buffer, key: Buffer): Buffer {
 export function openBytes(sealed: Buffer, key: Buffer): Buffer {
   if (!sealed.subarray(0, BACKUP_MAGIC.length).equals(BACKUP_MAGIC)) throw new Error('Not an SSCorps backup');
   const at = BACKUP_MAGIC.length;
-  const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(at, at + 12));
+  if (sealed.length < at + 28) throw new Error('The backup could not be opened: wrong key or tampered file');
+  const decipher = createDecipheriv('aes-256-gcm', key, sealed.subarray(at, at + 12), { authTagLength: 16 });
   decipher.setAAD(BACKUP_AAD);
   decipher.setAuthTag(sealed.subarray(at + 12, at + 28));
   try {

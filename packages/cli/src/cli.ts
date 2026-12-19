@@ -65,6 +65,10 @@ async function main(argv: string[]): Promise<number> {
     case 'backup': {
       const b = await cmd.backup(root);
       console.log(`Backup written and checked (${b.entries} entries, ${b.bytes} bytes, encrypted): ${b.file}`);
+      if (!b.chainOk) {
+        console.error(`WARNING: the audit chain does not verify (head ${b.auditHead}). Do not anchor this head; run sscorps audit verify.`);
+        return 1;
+      }
       console.log(`Audit chain head at backup time: ${b.auditHead}. Keep the store key safe: without it the backup cannot be read.`);
       return 0;
     }
@@ -72,6 +76,8 @@ async function main(argv: string[]): Promise<number> {
       const file = argv[1];
       if (!file || file.startsWith('--')) { console.error('usage: sscorps restore <file> --yes [--into <database>]'); return 2; }
       const into = argv.includes('--into') ? argv[argv.indexOf('--into') + 1] : undefined;
+      // "--into" with no name must not fall back to the live database.
+      if (argv.includes('--into') && (!into || into.startsWith('--'))) { console.error('restore: --into needs a database name'); return 2; }
       const r = cmd.restore(root, file, { yes: argv.includes('--yes'), ...(into ? { into } : {}) });
       console.log(`Restored into database ${r.database}.`);
       return 0;

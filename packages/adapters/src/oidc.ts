@@ -53,7 +53,8 @@ export class OidcIdentityAdapter implements IdentityAdapter {
     try { header = decode<Header>(h); claims = decode<Claims>(p); } catch { return undefined; }
     if (header.alg !== 'RS256' && header.alg !== 'ES256') return undefined;
     const key = await this.key(header.kid ?? '', now);
-    if (!key) return undefined;
+    // The header's algorithm must match the key's type (RS256 needs an RSA key, ES256 an EC key).
+    if (!key || key.asymmetricKeyType !== (header.alg === 'RS256' ? 'rsa' : 'ec')) return undefined;
     const ok = verifySignature('sha256', Buffer.from(`${h}.${p}`), header.alg === 'ES256' ? { key, dsaEncoding: 'ieee-p1363' } : key,
       Buffer.from(s, 'base64url'));
     if (!ok) return undefined;
@@ -84,7 +85,15 @@ export class OidcIdentityAdapter implements IdentityAdapter {
 
   private async refresh(): Promise<void> {
     try {
-      const jwksUri = this.cfg.jwksUri ?? (await this.json<{ jwks_uri: string }>(`${this.cfg.issuer}/.well-known/openid-configuration`)).jwks_uri;
+      let jwksUri = this.cfg.jwksUri;
+      if (!jwksUri) {
+        const doc = await this.json<{ issuer?: string; jwks_uri?: string }>(`${this.cfg.issuer}/.well-known/openid-configuration`);
+        // The discovery document must name this issuer, and keys must come over the issuer's own scheme
+        // (an https issuer never takes keys over plain http).
+        if (doc.issuer !== this.cfg.issuer || !doc.jwks_uri) throw new Error('OIDC discovery does not match the issuer');
+        if (new URL(doc.jwks_uri).protocol !== new URL(this.cfg.issuer).protocol) throw new Error('OIDC jwks_uri scheme differs');
+        jwksUri = doc.jwks_uri;
+      }
       const { keys } = await this.json<{ keys: Jwk[] }>(jwksUri);
       const next = new Map<string, KeyObject>();
       for (const jwk of keys) {
@@ -98,7 +107,7 @@ export class OidcIdentityAdapter implements IdentityAdapter {
   }
 
   private async json<T>(url: string): Promise<T> {
-    const res = await this.fetcher(url, { headers: { accept: 'application/json' } });
+    const res = await this.fetcher(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) throw new Error(`OIDC fetch ${res.status}`);
     return (await res.json()) as T;
   }

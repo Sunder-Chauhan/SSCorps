@@ -16,10 +16,11 @@ import re
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|://[^/\s:]+:[^@\s]+@)")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 _PHONE = re.compile(r"\+\d[\d ().-]{6,20}\d")  # international form only; local numbers are too ambiguous
-_CARD = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
+# Digit lookarounds, not \b: a card glued to letters ("...1111x") is still a card.
+_CARD = re.compile(r"(?<!\d)\d(?:[ .-]?\d){12,18}(?!\d)")
 # Exactly 12 digits: never a slice of a longer number such as a card.
 _AADHAAR = re.compile(r"(?<![\d][ -])(?<!\d)[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![ -]?\d)")
-_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b")
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b", re.IGNORECASE)
 _FIXED = [
     ("us-ssn", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
     ("uk-nino", re.compile(r"\b[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]\b")),
@@ -59,7 +60,7 @@ def _verhoeff(number: str) -> bool:
 
 
 def _iban_ok(raw: str) -> bool:
-    s = raw.replace(" ", "")
+    s = raw.replace(" ", "").upper()
     if not 15 <= len(s) <= 34:
         return False
     moved = s[4:] + s[:4]

@@ -54,3 +54,11 @@ describe('encrypted backups', () => {
     expect(() => openBytes(Buffer.from('not a backup'), key)).toThrow(/Not an SSCorps backup/);
   });
 });
+
+describe('secret store tag length', () => {
+  it('refuses a sealed file whose GCM tag was shortened', () => {
+    const sealed = JSON.parse(sealSecrets({ A: 'b' }, key)) as { tag: string };
+    sealed.tag = Buffer.from(sealed.tag, 'base64').subarray(0, 4).toString('base64');
+    expect(() => openSecrets(JSON.stringify(sealed), key)).toThrow(/wrong key or tampered/);
+  });
+});

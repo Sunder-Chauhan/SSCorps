@@ -24,7 +24,7 @@ function token(claims: Record<string, unknown>, opts: { alg?: string; kid?: stri
 function adapter(calls = { n: 0 }) {
   const fake = (async (url: string) => {
     calls.n += 1;
-    const body = url.endsWith('openid-configuration') ? { jwks_uri: `${ISS}/certs` } : { keys: [jwk(rsa.publicKey, 'r1'), jwk(ec.publicKey, 'e1')] };
+    const body = url.endsWith('openid-configuration') ? { issuer: ISS, jwks_uri: `${ISS}/certs` } : { keys: [jwk(rsa.publicKey, 'r1'), jwk(ec.publicKey, 'e1')] };
     return new Response(JSON.stringify(body), { status: 200 });
   }) as typeof fetch;
   return new OidcIdentityAdapter({ issuer: ISS, audience: AUD, fetch: fake });
@@ -71,5 +71,17 @@ describe('OidcIdentityAdapter (D8)', () => {
     expect(calls.n).toBe(2); // discovery + jwks, once
     const down = new OidcIdentityAdapter({ issuer: ISS, audience: AUD, fetch: (async () => new Response('', { status: 503 })) as typeof fetch });
     expect(await down.verify(token({}), now)).toBeUndefined();
+  });
+  it('refuses keys from a discovery document that names another issuer or downgrades the scheme', async () => {
+    for (const doc of [{ issuer: 'https://evil.example', jwks_uri: `${ISS}/certs` }, { issuer: 'https://idp.example', jwks_uri: 'http://idp.example/certs' }]) {
+      const iss = doc.issuer === 'https://evil.example' ? ISS : 'https://idp.example';
+      const fake = (async (url: string) => new Response(JSON.stringify(url.endsWith('openid-configuration') ? doc
+        : { keys: [jwk(rsa.publicKey, 'r1')] }), { status: 200 })) as typeof fetch;
+      const idp = new OidcIdentityAdapter({ issuer: iss, audience: AUD, fetch: fake });
+      expect(await idp.verify(token({ iss }), now)).toBeUndefined();
+    }
+  });
+  it('binds the algorithm to the key type', async () => {
+    expect(await adapter().verify(token({}, { alg: 'RS256', kid: 'e1' }), now)).toBeUndefined();
   });
 });
