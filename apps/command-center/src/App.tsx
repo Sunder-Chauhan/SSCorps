@@ -7,12 +7,12 @@ import { api, ApiError, session, splitBySource, whoAmI, type Listing, type Row }
 const TABS = ['Overview', 'Approvals', 'Tasks', 'Activity', 'SOC', 'Audit', 'Budget', 'AI CEO', 'Controls'] as const;
 type Tab = (typeof TABS)[number];
 
-function useListing(path: string, tick: number): { rows: Row[]; source: string; error: string } {
-  const [state, setState] = useState({ rows: [] as Row[], source: '', error: '' });
+function useListing(path: string, tick: number): { rows: Row[]; source: string; claimFields: string[]; error: string } {
+  const [state, setState] = useState({ rows: [] as Row[], source: '', claimFields: [] as string[], error: '' });
   useEffect(() => {
     let live = true;
     api<Listing>('GET', path).then(
-      (l) => { if (live) setState({ rows: l.rows, source: l.source, error: '' }); },
+      (l) => { if (live) setState({ rows: l.rows, source: l.source, claimFields: l.claim_fields ?? [], error: '' }); },
       (e: unknown) => { if (live) setState((s) => ({ ...s, error: e instanceof Error ? e.message : String(e) })); },
     );
     return () => { live = false; };
@@ -28,16 +28,16 @@ const fmt = (v: unknown): string => {
 };
 const short = (v: unknown): string => (typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v) ? v.slice(0, 8) : fmt(v));
 
-function Table({ rows, cols, actions }: { rows: Row[]; cols: string[]; actions?: (r: Row) => ReactNode }) {
+function Table({ rows, cols, actions, claimCols = [] }: { rows: Row[]; cols: string[]; actions?: (r: Row) => ReactNode; claimCols?: string[] }) {
   if (!rows.length) return <p className="empty">Nothing to show.</p>;
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr>{cols.map((c) => <th key={c}>{c.replace(/_/g, ' ')}</th>)}{actions && <th />}</tr></thead>
+        <thead><tr>{cols.map((c) => <th key={c}>{c.replace(/_/g, ' ')}{claimCols.includes(c) && <span className="badge claim" title="Written by an AI employee; not a recorded fact">claim</span>}</th>)}{actions && <th />}</tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={String(r.id ?? r.event_id ?? i)}>
-              {cols.map((c) => <td key={c} className={c === 'state' || c === 'status' ? `pill s-${String(r[c])}` : ''}>{short(r[c])}</td>)}
+              {cols.map((c) => <td key={c} className={c === 'state' || c === 'status' ? `pill s-${String(r[c])}` : claimCols.includes(c) ? 'claim' : ''}>{short(r[c])}</td>)}
               {actions && <td className="actions">{actions(r)}</td>}
             </tr>
           ))}
@@ -149,12 +149,12 @@ function Directives({ tick }: { tick: number }) {
 }
 
 function Approvals({ tick, act }: { tick: number; act: Act }) {
-  const { rows, source, error } = useListing('/v1/approvals', tick);
+  const { rows, source, claimFields, error } = useListing('/v1/approvals', tick);
   return (
     <Section title="Approval queue" source={source}>
       {error && <p className="error">{error}</p>}
       <p className="hint">Each decision binds to the subject digest shown. Tier 4 and assurance clearances need a fresh step-up session; an office can clear only its own gate.</p>
-      <Table rows={rows} cols={['id', 'kind', 'office', 'tier', 'summary', 'subject_digest', 'status', 'requested_by']}
+      <Table rows={rows} claimCols={claimFields} cols={['id', 'kind', 'office', 'tier', 'summary', 'subject_digest', 'status', 'requested_by']}
         actions={(r) => r.status === 'pending' && (
           <>
             <button onClick={() => void act('Approve', 'POST', `/v1/approvals/${String(r.id)}/decision`, { decision: 'approved' })}>Approve</button>
@@ -167,10 +167,10 @@ function Approvals({ tick, act }: { tick: number; act: Act }) {
 }
 
 function Tasks({ tick, act }: { tick: number; act: Act }) {
-  const { rows, source } = useListing('/v1/tasks', tick);
+  const { rows, source, claimFields } = useListing('/v1/tasks', tick);
   return (
     <Section title="Tasks" source={source}>
-      <Table rows={rows} cols={['id', 'title', 'department_id', 'state', 'maker_id', 'senior_reviewer_id', 'verifier_id', 'attempts', 'last_error']}
+      <Table rows={rows} claimCols={claimFields} cols={['id', 'title', 'department_id', 'state', 'maker_id', 'senior_reviewer_id', 'verifier_id', 'attempts', 'last_error']}
         actions={(r) => (
           <>
             {['READY', 'RUNNING'].includes(String(r.state)) && <button onClick={() => void act('Pause', 'POST', `/v1/tasks/${String(r.id)}/pause`)}>Pause</button>}
@@ -224,7 +224,7 @@ function HoldForm({ act }: { act: Act }) {
       <select name="hold_type" aria-label="Hold type"><option>security</option><option>legal</option><option>quality</option></select>
       <select name="subject_type" aria-label="Subject type"><option>task</option><option>project</option></select>
       <input name="subject_id" placeholder="subject id" required />
-      <input name="project_id" placeholder="project id" required />
+      <input name="project_id" placeholder="project id (optional; derived from the subject)" />
       <input name="reason" placeholder="reason" required />
       <button type="submit">Place hold</button>
     </form>

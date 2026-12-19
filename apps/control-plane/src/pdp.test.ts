@@ -18,6 +18,14 @@ describe('office gates', () => {
     expect(decide(human('human_ceo'), 'hold.release', { office: 'CISO' }).allow).toBe(false);
     expect(decide(human('human_ceo'), 'hold.place', { office: 'HUMAN_CEO' }).allow).toBe(true);
   });
+  it('settling effects is an operator action, not a read (VER-P8-CQO-010)', () => {
+    expect(decide(human('human_admin'), 'effect.settle').allow).toBe(true);
+    for (const r of ['developer', 'ciso', 'clo', 'cqo'] as HumanRole[]) {
+      expect(decide(human(r), 'read').allow).toBe(true);
+      expect(decide(human(r), 'effect.settle').allow).toBe(false);
+    }
+  });
+
   it('AI and system principals never decide a gate', () => {
     expect(decide({ kind: 'employee', id: 'ai-ceo', roleClass: 'executive' }, 'approval.clearance', { office: 'CQO' }).allow).toBe(false);
     expect(decide({ kind: 'system', id: 'gateway' }, 'hold.release', { office: 'CQO' }).allow).toBe(false);

@@ -1,7 +1,7 @@
 // Local development only: give the NOLOGIN application roles a login password taken from the
 // role-specific connection URLs in .env. Refuses to run against anything but a loopback host.
 import { fileURLToPath } from 'node:url';
-import { createPool, requireEnv } from './index.ts';
+import { createPool, requireEnv, usesPublicPassword } from './index.ts';
 
 const ROLE_ENV: Record<string, string> = {
   sscorps_control: 'SSCORPS_CONTROL_DATABASE_URL',
@@ -13,6 +13,11 @@ const ROLE_ENV: Record<string, string> = {
 export async function enableDevLogins(ownerUrl: string): Promise<void> {
   const host = new URL(ownerUrl).hostname;
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) throw new Error(`Refusing to set development passwords on non-local host ${host}`);
+  // Published passwords are allowed only where explicitly opted in: CI's throwaway service container.
+  if (process.env.SSCORPS_ALLOW_PUBLIC_DEV_PASSWORDS !== '1') {
+    const public_ = ['SSCORPS_DATABASE_URL', ...Object.values(ROLE_ENV)].filter((n) => usesPublicPassword(process.env[n] ?? ''));
+    if (public_.length) throw new Error(`${public_.join(', ')} use a password published in this repository. Run \`sscorps init\` to generate your own, then \`sscorps install\`.`);
+  }
   const pool = createPool(ownerUrl);
   try {
     for (const [role, envName] of Object.entries(ROLE_ENV)) {

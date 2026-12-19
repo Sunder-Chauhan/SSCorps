@@ -410,7 +410,7 @@ export async function resolveSideEffect(pool: Pool, human: Principal, tenantId: 
 
 // ---------------------------------------------------------------- holds (B5-08, B5-09, B5-17)
 export async function placeHold(pool: Pool, p: Principal, tenantId: string,
-  input: { holdType: 'security' | 'legal' | 'quality'; office: 'CISO' | 'CLO' | 'CQO' | 'HUMAN_CEO'; subjectType: 'task' | 'project'; subjectId: string; projectId: string; reason: string }): Promise<string> {
+  input: { holdType: 'security' | 'legal' | 'quality'; office: 'CISO' | 'CLO' | 'CQO' | 'HUMAN_CEO'; subjectType: 'task' | 'project'; subjectId: string; projectId?: string; reason: string }): Promise<string> {
   authorize(p, 'hold.place', input.office);
   return withScope(pool, scopeOf(p, tenantId), async (c) => {
     const ids = input.subjectType === 'task' ? [input.subjectId]
@@ -418,11 +418,22 @@ export async function placeHold(pool: Pool, p: Principal, tenantId: string,
     // FOR UPDATE on every affected task orders the hold strictly against any in-flight dispatch (FOR SHARE).
     const tasks = [];
     for (const id of ids) tasks.push(await lockTask(c, id));
+    // The hold's project is derived from its subject, never taken from the caller (VER-P8-CISO-002):
+    // project-scoped readers such as the model gateway must see every hold that applies to them.
+    let projectId: string;
+    if (input.subjectType === 'task') {
+      projectId = tasks[0]?.project_id ?? '';
+    } else {
+      const pr = await c.query<{ id: string }>('SELECT id FROM work.project WHERE id = $1', [input.subjectId]);
+      if (!pr.rowCount) throw new EngineError('NOT_FOUND', 'project');
+      projectId = input.subjectId;
+    }
+    if (input.projectId && input.projectId !== projectId) throw new EngineError('INVALID_REQUEST', 'project_id does not match the hold subject');
     const h = await c.query<{ id: string; placed_at: string }>(`INSERT INTO assurance.hold (tenant_id, project_id, hold_type, subject_type, subject_id, placed_by_office, placed_by, reason)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, placed_at`, [tenantId, input.projectId, input.holdType, input.subjectType, input.subjectId, input.office, p.id, input.reason]);
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, placed_at`, [tenantId, projectId, input.holdType, input.subjectType, input.subjectId, input.office, p.id, input.reason]);
     const hold = h.rows[0];
     if (!hold) throw new EngineError('INVALID_REQUEST', 'hold not created');
-    await audit(c, tenantId, input.projectId, p, 'PlaceHold', input.subjectType, input.subjectId, 'placed', { hold_id: hold.id, office: input.office, reason: input.reason });
+    await audit(c, tenantId, projectId, p, 'PlaceHold', input.subjectType, input.subjectId, 'placed', { hold_id: hold.id, office: input.office, reason: input.reason });
     for (const t of tasks) {
       if (t.state === 'COMPLETED' || t.state === 'CANCELLED') throw new EngineError('INVALID_REQUEST', 'terminal tasks cannot be held');
       let pre: string = t.state;
@@ -433,6 +444,8 @@ export async function placeHold(pool: Pool, p: Principal, tenantId: string,
       }
       await c.query(`INSERT INTO assurance.hold_task (hold_id, task_id, tenant_id, project_id, pre_hold_state, placed_at) VALUES ($1, $2, $3, $4, $5, $6)`,
         [hold.id, t.id, t.tenant_id, t.project_id, pre, hold.placed_at]);
+      // A hold ends work in flight: the attempt loses model access at once, not when its lease expires.
+      await c.query(`UPDATE exec.attempt SET status = 'CANCELLED', ended_at = now() WHERE task_id = $1 AND status = 'ACTIVE'`, [t.id]);
       if (t.state !== 'ON_HOLD') await transition(c, t, 'ON_HOLD', p, 'hold_placed');
       await recordEvent(c, t, 'HoldPlaced', p, { hold_id: hold.id, hold_type: input.holdType, office: input.office });
     }

@@ -95,6 +95,19 @@ describe.skipIf(!hasDb)('task engine guarantees', () => {
     expect(events.rows.map((e) => e.event_type)).toContain('TaskStateChanged');
   });
 
+  it('VER-P8-CISO-002: a hold takes its project from the subject and ends work in flight', async () => {
+    const id = await task('RUNNING');
+    const a = await attempt(id, false);
+    await expect(placeHold(control, CISO, tenantId, { holdType: 'security', office: 'CISO', subjectType: 'task', subjectId: id,
+      projectId: randomUUID(), reason: 'wrong project' })).rejects.toThrow(/does not match/);
+    const h = await placeHold(control, CISO, tenantId, { holdType: 'security', office: 'CISO', subjectType: 'task', subjectId: id, reason: 'derived' });
+    expect((await owner.query('SELECT project_id FROM assurance.hold WHERE id = $1', [h])).rows[0]?.project_id).toBe(projectId);
+    expect((await owner.query('SELECT status FROM exec.attempt WHERE id = $1', [a])).rows[0]?.status).toBe('CANCELLED');
+    await expect(placeHold(control, CISO, tenantId, { holdType: 'security', office: 'CISO', subjectType: 'project', subjectId: randomUUID(), reason: 'x' }))
+      .rejects.toThrow(/NOT_FOUND/);
+    await releaseHold(control, CISO, tenantId, h);
+  });
+
   it('VER-P6-014: the real placeHold waits behind a dispatch lock, then the dispatch re-check refuses the held task', async () => {
     const id = await task('EXECUTING_EFFECTS');
     const effectId = await effect(id, await attempt(id, false), 'INTENT_RECORDED');

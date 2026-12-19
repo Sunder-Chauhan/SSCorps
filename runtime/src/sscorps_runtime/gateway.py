@@ -119,6 +119,15 @@ class Gateway:
                 )
                 if replay is None or replay["result"].get("pending"):
                     raise GatewayError(409, "IN_PROGRESS", "the same request is already being processed")
+                # Replays are visible: a resumed worker that repeats a finished step shows up here, which
+                # is how the recovery test tells checkpoint resume from replay (VER-P8-CQO-002).
+                tx.run(
+                    """INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type, actor_kind, actor_id, source, payload,
+                       prev_hash, hash) VALUES (cast(:t as uuid), cast(:p as uuid), cast(:s as uuid), 0, 'ModelCallReplayed', 'system',
+                       'model-gateway', 'telemetry', cast(:pl as jsonb), '', '')""",
+                    t=self.cfg.tenant_id, p=project, s=claims["task_id"],
+                    pl=json.dumps({"idempotency_key": key, "purpose": purpose, "employee_id": claims["sub"], "attempt_id": claims["attempt_id"]}),
+                )
                 return dict(replay["result"])
             # Atomic reservation of the maximum cost; trued up after the call.
             reserved = tx.one(
@@ -146,9 +155,23 @@ class Gateway:
                     t=self.cfg.tenant_id, p=project, task=claims["task_id"], e=claims["sub"], m=out.model_id,
                     i=out.input_tokens, o=out.output_tokens, c=str(cost), l=latency,
                 )
-                tx.run("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
-                          WHERE project_id = cast(:p as uuid)""",
+                # The actual cost is always charged: the money is spent, so the record must say so. A call
+                # that cost more than its reservation broke the provider contract (a real adapter must cap
+                # max tokens so cost <= RESERVATION); it is recorded as an overrun, and once spent passes the
+                # ceiling the reservation check refuses every further call (VER-P8-CISO-004 / CQO-003).
+                budget = tx.one("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
+                          WHERE project_id = cast(:p as uuid) RETURNING spent, ceiling""",
                        r=str(RESERVATION), c=str(cost), p=project)
+                if cost > RESERVATION:
+                    tx.run(
+                        """INSERT INTO exec.events (tenant_id, project_id, stream_id, seq, event_type, actor_kind, actor_id, source,
+                           payload, prev_hash, hash) VALUES (cast(:t as uuid), cast(:p as uuid), cast(:s as uuid), 0, 'BudgetOverrun',
+                           'system', 'model-gateway', 'telemetry', cast(:pl as jsonb), '', '')""",
+                        t=self.cfg.tenant_id, p=project, s=claims["task_id"],
+                        pl=json.dumps({"idempotency_key": key, "cost": str(cost), "reservation": str(RESERVATION),
+                                       "spent": str(budget["spent"]) if budget else None,
+                                       "ceiling": str(budget["ceiling"]) if budget else None}),
+                    )
                 event = {
                     "model_id": out.model_id, "purpose": purpose, "input_tokens": out.input_tokens,
                     "output_tokens": out.output_tokens, "cost": str(cost), "latency_ms": latency,

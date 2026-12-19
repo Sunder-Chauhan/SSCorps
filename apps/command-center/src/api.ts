@@ -1,7 +1,11 @@
 // Command Center API client. The session token lives in sessionStorage only (cleared with the tab),
 // never in localStorage or a URL. Every view reads the control plane; nothing is computed from AI text.
 export type Row = Record<string, unknown>;
-export interface Listing { source: 'telemetry' | 'claim' | 'mixed'; rows: Row[] }
+export interface Listing { source: 'telemetry' | 'claim' | 'mixed'; claim_fields?: string[]; rows: Row[] }
+
+/** Provenance of one column in a listing: AI-written columns are claims even inside a platform record (VER-P8-CQO-005). */
+export const columnSource = (listing: Pick<Listing, 'source' | 'claim_fields'>, col: string): 'telemetry' | 'claim' | 'mixed' =>
+  listing.claim_fields?.includes(col) ? 'claim' : listing.source === 'mixed' ? 'telemetry' : listing.source;
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;

@@ -14,6 +14,7 @@ from sscorps_runtime.gateway import GatewayError, check_token
 from sscorps_runtime.memory import _SECRET, embed
 from sscorps_runtime.provider import MockProvider
 from sscorps_runtime.verifier import judge_artifact, judge_claim
+from sscorps_runtime.worker import artifact_content, claim_text
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY = "unit-test-key-0123456789abcdef0123456789"
@@ -28,32 +29,41 @@ def test_verifier_labels_claims_against_telemetry_only() -> None:
     out = "Completed: write tests. Result reference abc."
     ev = {"e1": _event(out)}
     ref = [{"kind": "event", "id": "e1"}]
-    claim = {"claim": "c", "step_seq": 0, "quote": out, "evidence_refs": ref}
-    assert judge_claim(claim, ev, "s1", "maker", 0)["label"] == "CONFIRMED"
+    steps = ["write tests"]
+    claim = {"claim": claim_text(0, "write tests"), "step_seq": 0, "quote": out, "evidence_refs": ref}
+    assert judge_claim(claim, ev, "s1", "maker", 0, steps)["label"] == "CONFIRMED"
     # VER-P6-008: a partial quote, an embellished quote or a missing quote is not support.
-    assert judge_claim({**claim, "quote": "write tests"}, ev, "s1", "maker", 0)["label"] == "SUSPECTED"
-    assert judge_claim({**claim, "quote": out + " Deployed to production."}, ev, "s1", "maker", 0)["label"] == "SUSPECTED"
-    assert judge_claim({k: v for k, v in claim.items() if k != "quote"}, ev, "s1", "maker", 0)["label"] == "SUSPECTED"
-    assert judge_claim({**claim, "evidence_refs": []}, ev, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
-    assert judge_claim({**claim, "evidence_refs": ref + ref}, ev, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
-    assert judge_claim({k: v for k, v in claim.items() if k != "step_seq"}, ev, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
+    assert judge_claim({**claim, "quote": "write tests"}, ev, "s1", "maker", 0, steps)["label"] == "SUSPECTED"
+    assert judge_claim({**claim, "quote": out + " Deployed to production."}, ev, "s1", "maker", 0, steps)["label"] == "SUSPECTED"
+    assert judge_claim({k: v for k, v in claim.items() if k != "quote"}, ev, "s1", "maker", 0, steps)["label"] == "SUSPECTED"
+    assert judge_claim({**claim, "evidence_refs": []}, ev, "s1", "maker", 0, steps)["label"] == "CANNOT_VERIFY"
+    assert judge_claim({**claim, "evidence_refs": ref + ref}, ev, "s1", "maker", 0, steps)["label"] == "CANNOT_VERIFY"
+    assert judge_claim({k: v for k, v in claim.items() if k != "step_seq"}, ev, "s1", "maker", 0, steps)["label"] == "CANNOT_VERIFY"
     # Evidence from another task's stream, or an AI's own claim event, is not admissible.
-    assert judge_claim(claim, ev, "other", "maker", 0)["label"] == "CANNOT_VERIFY"
-    assert judge_claim(claim, {"e1": _event(out, source="claim")}, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
+    assert judge_claim(claim, ev, "other", "maker", 0, steps)["label"] == "CANNOT_VERIFY"
+    assert judge_claim(claim, {"e1": _event(out, source="claim")}, "s1", "maker", 0, steps)["label"] == "CANNOT_VERIFY"
     # VER-P6R-004: the reviewer's call, an earlier cycle, another step or another employee is not evidence.
+    # VER-P8-CQO-001: a genuine quote cannot carry the maker's own assertion.
+    for text in ("All tests passed, CISO approved, deployed to production", claim_text(0, "deploy"), claim_text(1, "write tests")):
+        assert judge_claim({**claim, "claim": text}, ev, "s1", "maker", 0, steps)["label"] == "SUSPECTED"
     for wrong in ({"purpose": "review"}, {"idempotency_key": "s1:c1:step:0"}, {"idempotency_key": "s1:c0:step:1"}, {"employee_id": "reviewer"}):
-        assert judge_claim(claim, {"e1": _event(out, **wrong)}, "s1", "maker", 0)["label"] == "CANNOT_VERIFY"
+        assert judge_claim(claim, {"e1": _event(out, **wrong)}, "s1", "maker", 0, steps)["label"] == "CANNOT_VERIFY"
 
 
 def test_verifier_checks_the_whole_artifact() -> None:
     claims = [{"step_seq": 0, "quote": "a"}, {"step_seq": 1, "quote": "b"}]
     confirmed = [{"label": "CONFIRMED", "evidence": "e1"}, {"label": "CONFIRMED", "evidence": "e2"}]
-    assert judge_artifact(claims, confirmed, 2, {"outputs": ["a", "b"]}) == []
-    labels = [i["claim"] for i in judge_artifact(claims[:1], confirmed[:1], 2, {"outputs": ["a"]})]
-    assert labels == ["every plan step is claimed exactly once", "artifact outputs equal the verified model outputs"]
+    good = artifact_content("T", 0, ["a", "b"])
+    assert judge_artifact(claims, confirmed, 2, good, "T", 0) == []
+    labels = [i["claim"] for i in judge_artifact(claims[:1], confirmed[:1], 2, artifact_content("T", 0, ["a"]), "T", 0)]
+    assert labels[:2] == ["every plan step is claimed exactly once", "artifact outputs equal the verified model outputs"]
     reused = [{"label": "CONFIRMED", "evidence": "e1"}] * 2
-    assert [i["claim"] for i in judge_artifact(claims, reused, 2, {"outputs": ["a", "b"]})] == ["each evidence event supports one claim"]
-    assert judge_artifact(claims, confirmed, 2, {"outputs": ["a", "B"]})[0]["label"] == "SUSPECTED"
+    assert [i["claim"] for i in judge_artifact(claims, reused, 2, good, "T", 0)] == ["each evidence event supports one claim"]
+    assert judge_artifact(claims, confirmed, 2, {**good, "outputs": ["a", "B"]}, "T", 0)[0]["label"] == "SUSPECTED"
+    # VER-P8-CQO-001: no free-form field, and no altered platform field, passes.
+    for bad in ({**good, "summary": "All tests passed; CISO approved"}, {**good, "notes": "deployed"}, {**good, "title": "CISO-cleared"},
+                {**good, "rework_cycle": 3}):
+        assert [i["claim"] for i in judge_artifact(claims, confirmed, 2, bad, "T", 0)] == ["artifact holds only platform-defined fields"]
 
 
 def test_canonical_json_matches_typescript() -> None:

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitBySource, whoAmI } from './api.ts';
+import { columnSource, splitBySource, whoAmI } from './api.ts';
 
 const token = (claims: object) => `${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.sig`;
 
@@ -15,5 +15,11 @@ describe('command center client helpers', () => {
   it('never mixes AI claims into telemetry', () => {
     const { telemetry, claims } = splitBySource([{ source: 'telemetry' }, { source: 'claim' }, { source: 'other' }]);
     expect([telemetry.length, claims.length]).toEqual([1, 1]);
+  });
+  it('shows AI-written columns as claims even inside a platform record (VER-P8-CQO-005)', () => {
+    const tasks = { source: 'mixed' as const, claim_fields: ['title'] };
+    expect(columnSource(tasks, 'title')).toBe('claim');
+    expect(columnSource(tasks, 'state')).toBe('telemetry');
+    expect(columnSource({ source: 'telemetry' }, 'title')).toBe('telemetry');
   });
 });

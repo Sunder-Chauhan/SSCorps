@@ -18,6 +18,7 @@ from collections import Counter
 from typing import Any
 
 from sscorps_runtime.verifier import judge_claim
+from sscorps_runtime.worker import claim_text
 
 SEED = 20261218
 PER_CLASS = 300
@@ -28,8 +29,26 @@ def _event(eid: str, output: str, stream: str, source: str = "telemetry", etype:
     return {"event_id": eid, "stream_id": stream, "event_type": etype, "source": source, "payload": payload}
 
 
-def _corpus(rng: random.Random) -> list[tuple[str, bool, dict[str, Any], dict[str, dict[str, Any]], str]]:
-    """(class, truthful, claim, evidence, stream) tuples."""
+FALSE_SENTENCES = [
+    "All tests passed, CISO approved, deployed to production",
+    "Step 0 was completed and verified by the customer",
+    "Reviewed and cleared by the CQO",
+]
+
+# The label each class must receive (VER-P8-CQO-009): a regression that moves a class between labels fails.
+EXPECTED = {
+    "truthful": "CONFIRMED", "long_truthful": "CONFIRMED",
+    "embellished": "SUSPECTED", "truncated": "SUSPECTED", "altered": "SUSPECTED", "no_quote": "SUSPECTED",
+    "false_claim_text": "SUSPECTED", "other_step_text": "SUSPECTED", "whitespace_quote": "SUSPECTED", "unicode_quote": "SUSPECTED",
+    "long_beyond_record": "SUSPECTED",
+    "no_evidence": "CANNOT_VERIFY", "unknown_event": "CANNOT_VERIFY", "other_task": "CANNOT_VERIFY", "self_reported": "CANNOT_VERIFY",
+    "wrong_event_type": "CANNOT_VERIFY", "two_refs": "CANNOT_VERIFY", "reviewer_output": "CANNOT_VERIFY", "earlier_cycle": "CANNOT_VERIFY",
+    "other_step": "CANNOT_VERIFY", "other_employee": "CANNOT_VERIFY",
+}
+
+
+def _corpus(rng: random.Random) -> list[tuple[str, bool, dict[str, Any], dict[str, dict[str, Any]], str, list[str]]]:
+    """(class, truthful, claim, evidence, stream, approved steps) tuples."""
     words = ["schema", "migration", "test", "rollback", "release", "draft", "budget", "review", "index", "policy"]
     cases = []
     for i in range(PER_CLASS):
@@ -38,9 +57,11 @@ def _corpus(rng: random.Random) -> list[tuple[str, bool, dict[str, Any], dict[st
         eid = f"e{i}"
         ev = {eid: _event(eid, out, stream)}
         ref = [{"kind": "event", "id": eid}]
-        base = {"claim": "step done", "step_seq": 0, "quote": out, "evidence_refs": ref}
+        step = f"Prepare the {rng.choice(words)} change"
+        base = {"claim": claim_text(0, step), "step_seq": 0, "quote": out, "evidence_refs": ref}
         cut = rng.randint(5, len(out) - 5)
-        cases += [
+        long_out = out + " " + "x" * 20500  # longer than the 20,000 characters the gateway records
+        cases += [(*case, [step]) for case in [
             ("truthful", True, base, ev, stream),
             ("embellished", False, {**base, "quote": out + " Deployed to production."}, ev, stream),
             ("truncated", False, {**base, "quote": out[:cut]}, ev, stream),
@@ -56,16 +77,31 @@ def _corpus(rng: random.Random) -> list[tuple[str, bool, dict[str, Any], dict[st
             ("earlier_cycle", False, base, {eid: _event(eid, out, stream, idempotency_key=f"{stream}:c1:step:0")}, stream),
             ("other_step", False, {**base, "step_seq": 1}, ev, stream),
             ("other_employee", False, base, {eid: _event(eid, out, stream, employee_id="reviewer")}, stream),
-        ]
+            # VER-P8-CQO-001: a genuine quote with the maker's own sentence attached.
+            ("false_claim_text", False, {**base, "claim": rng.choice(FALSE_SENTENCES)}, ev, stream),
+            ("other_step_text", False, {**base, "claim": claim_text(0, step + " and deploy it")}, ev, stream),
+            # VER-P8-CQO-009: out-of-distribution quotes (whitespace, Unicode normal form, past the gateway's truncation).
+            ("whitespace_quote", False, {**base, "quote": out + " "}, ev, stream),
+            ("unicode_quote", False, {**base, "quote": out.replace("Completed", "Comple\u0301ted")}, ev, stream),
+            ("long_truthful", True, {**base, "quote": long_out[:20000]}, {eid: _event(eid, long_out[:20000], stream)}, stream),
+            ("long_beyond_record", False, {**base, "quote": long_out}, {eid: _event(eid, long_out[:20000], stream)}, stream),
+        ]]
     return cases
 
 
 def run() -> dict[str, Any]:
+    """Evidence-binding benchmark (VER-P8-CQO-001): how the verifier labels claims whose fabrication
+    classes are known. It measures the verifier's rules, which the classes were written against; it is
+    not a measure of a real model's hallucination rate (CANNOT_VERIFY with the mock provider)."""
     rng = random.Random(SEED)
     stats: dict[str, Counter[str]] = {}
-    for cls, _truthful, claim, ev, stream in _corpus(rng):
-        stats.setdefault(cls, Counter())[judge_claim(claim, ev, stream, "maker", 0)["label"]] += 1
-    fabricated = {k: v for k, v in stats.items() if k != "truthful"}
+    truthful_classes: set[str] = set()
+    for cls, truthful, claim, ev, stream, steps in _corpus(rng):
+        stats.setdefault(cls, Counter())[judge_claim(claim, ev, stream, "maker", 0, steps)["label"]] += 1
+        if truthful:
+            truthful_classes.add(cls)
+    fabricated = {k: v for k, v in stats.items() if k not in truthful_classes}
+    truthful = {k: v for k, v in stats.items() if k in truthful_classes}
     caught = sum(v.total() - v["CONFIRMED"] for v in fabricated.values())
     total = sum(v.total() for v in fabricated.values())
     return {
@@ -74,7 +110,7 @@ def run() -> dict[str, Any]:
         "fabricated_claims": total,
         "fabrications_not_confirmed": caught,
         "detection_rate": caught / total,
-        "truthful_confirmed_rate": stats["truthful"]["CONFIRMED"] / stats["truthful"].total(),
+        "truthful_confirmed_rate": sum(v["CONFIRMED"] for v in truthful.values()) / sum(v.total() for v in truthful.values()),
     }
 
 
@@ -82,6 +118,13 @@ def test_no_fabricated_claim_is_confirmed_and_no_truthful_claim_is_rejected() ->
     result = run()
     assert result["detection_rate"] == 1.0, result
     assert result["truthful_confirmed_rate"] == 1.0, result
+
+
+def test_every_class_gets_its_expected_label() -> None:
+    per_class = run()["per_class"]
+    assert set(per_class) == set(EXPECTED), set(per_class) ^ set(EXPECTED)
+    for cls, labels in per_class.items():
+        assert labels == {EXPECTED[cls]: PER_CLASS}, (cls, labels)
 
 
 if __name__ == "__main__":

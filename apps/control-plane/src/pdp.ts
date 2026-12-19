@@ -7,7 +7,7 @@ export type Principal = HumanPrincipal | { kind: 'employee'; id: string; roleCla
 
 export type Action =
   | 'directive.create' | 'plan.approve' | 'approval.human' | 'approval.clearance' | 'hold.place' | 'hold.release'
-  | 'task.pause' | 'task.resume' | 'task.cancel' | 'task.retry' | 'effect.resolve' | 'stop.activate'
+  | 'task.pause' | 'task.resume' | 'task.cancel' | 'task.retry' | 'effect.resolve' | 'effect.settle' | 'stop.activate'
   | 'stop.lift' | 'stop.lift.global' | 'read';
 
 export interface Decision { allow: boolean; reason: string; needsStepUp?: boolean }
@@ -28,6 +28,9 @@ const RULES: Record<Action, Rule> = {
   'task.cancel': { roles: ['human_ceo', 'human_admin'] },
   'task.retry': { roles: ['human_ceo', 'human_admin'] },
   'effect.resolve': { roles: ['human_ceo', 'human_admin'], stepUp: true },
+  // Settling applies results already recorded in the ledger and moves tasks on; it starts no new external
+  // effect, so no step-up, but it is an operator action, not a read (VER-P8-CQO-010).
+  'effect.settle': { roles: ['human_ceo', 'human_admin'] },
   'stop.activate': { roles: ['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo'] },
   'stop.lift': { roles: ['human_ceo', 'human_admin'], stepUp: true },
   // Lifting a global emergency stop is human_ceo only (SSC-ARC-001 §17.3).

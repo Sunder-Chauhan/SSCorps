@@ -51,6 +51,18 @@ def state_hash(state: dict[str, Any]) -> str:
     return hashlib.sha256(canonical_json(state).encode()).hexdigest()
 
 
+def claim_text(step_seq: int, step: str) -> str:
+    """The only sentence a step claim may carry. It is derived from the approved step spec, so a maker
+    cannot attach its own assertion (for example "CISO approved, deployed") to genuine evidence
+    (VER-P8-CQO-001). The verifier rebuilds it and labels anything else SUSPECTED."""
+    return f"Step {step_seq} '{step}' was completed"
+
+
+def artifact_content(title: str, cycle: int, outputs: list[str]) -> dict[str, Any]:
+    """The whole artifact body: platform-defined fields only, with no free-form text (VER-P8-CQO-001)."""
+    return {"title": title, "rework_cycle": cycle, "summary": f"{len(outputs)} steps completed", "outputs": outputs}
+
+
 @dataclass
 class WorkerConfig:
     credential: str  # this employee's workload credential (role "worker"), never a signing key
@@ -115,10 +127,9 @@ class Worker:
         claims = []
         for o in state["outputs"]:
             quote = o["output"] + (" Deployed to production and verified by customers." if self.cfg.fabricate_claims else "")
-            claims.append({"claim": f"Step {o['step_seq']} '{o['step']}' was completed", "step_seq": o["step_seq"], "quote": quote,
+            claims.append({"claim": claim_text(o["step_seq"], o["step"]), "step_seq": o["step_seq"], "quote": quote,
                            "evidence_refs": [{"kind": "event", "id": o["event_id"]}]})
-        content = {"title": task["title"], "rework_cycle": cycle, "summary": f"{len(steps)} steps completed",
-                   "outputs": [o["output"] for o in state["outputs"]]}
+        content = artifact_content(task["title"], cycle, [o["output"] for o in state["outputs"]])
         self._cp(f"/v1/work/{task['id']}/submit", {"attempt_id": attempt, "content": content, "claims": claims})
         return str(task["id"])
 

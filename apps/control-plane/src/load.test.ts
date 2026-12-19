@@ -14,7 +14,7 @@ describe.skipIf(!enabled)('load and cost (mock provider)', { timeout: 300_000 },
   const report: Record<string, unknown> = {};
 
   beforeAll(async () => {
-    h = await startHarness({ leaseSeconds: 120 });
+    h = await startHarness({ leaseSeconds: 120, extraGateways: 1 });
     directiveId = randomUUID();
     await h.owner.query(`INSERT INTO work.directive (id, tenant_id, project_id, objective, budget_ceiling, created_by, status)
       VALUES ($1, $2, $3, 'load test', 1, 'human:ceo', 'active')`, [directiveId, h.tenantId, h.projectId]);
@@ -73,18 +73,26 @@ describe.skipIf(!enabled)('load and cost (mock provider)', { timeout: 300_000 },
       if (!c.body.task) break;
     }
     expect(token).not.toBe('');
+    // Two gateway processes, so the in-process lock cannot serialize them: only the atomic SQL guard can
+    // keep spend under the ceiling (VER-P8-CQO-004).
     const calls = await Promise.all(Array.from({ length: 40 }, (_, i) =>
-      post(`${h.gatewayUrl}/v1/generate`, token, { purpose: 'step', input: { title: 'budget', step: `s${i}` }, idempotency_key: `${task}:load:${i}` })));
+      post(`${h.gatewayUrls[i % h.gatewayUrls.length]}/v1/generate`, token, { purpose: 'step', input: { title: 'budget', step: `s${i}` }, idempotency_key: `${task}:load:${i}` })));
     const by = calls.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
     expect(Object.keys(by).every((s) => s === '200' || s === '402'), JSON.stringify(by)).toBe(true);
+    // The guard must admit work, not just refuse it: a guard that refuses everything fails here.
+    expect(by[200] ?? 0, JSON.stringify(by)).toBeGreaterThan(0);
+    expect(by[402] ?? 0, JSON.stringify(by)).toBeGreaterThan(0); // 40 x 0.05 > 0.12, so some must be refused
+    // At most floor(ceiling / reservation) calls can hold a reservation at once, whatever the gateway.
+    expect(by[200] ?? 0).toBeLessThanOrEqual(40);
+    const okByGateway = h.gatewayUrls.map((_, g) => calls.filter((r, i) => i % h.gatewayUrls.length === g && r.status === 200).length);
     const b = await h.owner.query<{ ceiling: string; spent: string }>('SELECT ceiling, spent FROM finops.budget WHERE project_id = $1', [h.projectId]);
     expect(Number(b.rows[0]?.spent)).toBeLessThanOrEqual(Number(b.rows[0]?.ceiling));
     const usage = await h.owner.query<{ n: number; cost: string }>(
       `SELECT count(*)::int AS n, coalesce(sum(cost), 0)::text AS cost FROM finops.usage_record WHERE project_id = $1`, [h.projectId]);
     expect(usage.rows[0]?.n).toBe(by[200] ?? 0); // every successful call is metered
-    expect(Number(usage.rows[0]?.cost)).toBeCloseTo(Number(b.rows[0]?.spent), 4); // spend equals metered cost; reservations released
+    expect(Number(usage.rows[0]?.cost)).toBeCloseTo(Number(b.rows[0]?.spent), 6); // spend equals metered cost; reservations released
     const lat = calls.map((r) => r.ms);
-    report.model_calls = { requests: calls.length, by_status: by, spent: b.rows[0]?.spent, ceiling: b.rows[0]?.ceiling,
+    report.model_calls = { requests: calls.length, gateways: h.gatewayUrls.length, ok_by_gateway: okByGateway, by_status: by, spent: b.rows[0]?.spent, ceiling: b.rows[0]?.ceiling,
       p50_ms: Math.round(pct(lat, 0.5)), p95_ms: Math.round(pct(lat, 0.95)) };
   });
 });

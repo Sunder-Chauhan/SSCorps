@@ -111,7 +111,8 @@ export function buildApi(deps: ApiDeps): Router {
     const p = await human(deps, req); const b = obj(body);
     return ok({ hold_id: await run(() => placeHold(deps.pool, p, t, {
       holdType: str(b, 'hold_type') as 'security', office: str(b, 'office') as 'CISO', subjectType: str(b, 'subject_type') as 'task',
-      subjectId: str(b, 'subject_id'), projectId: str(b, 'project_id'), reason: str(b, 'reason') })) }, 201);
+      subjectId: str(b, 'subject_id'), ...(typeof b.project_id === 'string' && b.project_id ? { projectId: b.project_id } : {}),
+      reason: str(b, 'reason') })) }, 201);
   });
   r.add('POST', '/v1/holds/:id/release', async (req, _b, { id = '' }) => ok({ released: await run(async () => releaseHold(deps.pool, await human(deps, req), t, id)) }));
   const taskOp = (path: string, op: (pool: Pool, p: Principal, tenant: string, id: string) => Promise<unknown>) =>
@@ -127,19 +128,22 @@ export function buildApi(deps: ApiDeps): Router {
     if (typeof b.scope_id === 'string') input.scopeId = b.scope_id;
     return ok({ paused_tasks: await run(() => setEmergencyStop(deps.pool, p, t, input)) });
   });
-  r.add('POST', '/v1/reconcile', async (req) => { authorize(await human(deps, req), 'read'); return ok({ changed: await run(() => settleEffects(deps.pool, t)) }); });
+  r.add('POST', '/v1/reconcile', async (req) => { authorize(await human(deps, req), 'effect.settle'); return ok({ changed: await run(() => settleEffects(deps.pool, t)) }); });
 
   // ---- read models for the Command Center (all from the database; source labelled)
-  const read = (path: string, sql: string, label: 'telemetry' | 'claim' | 'mixed') =>
+  // claimFields names the columns whose text an AI wrote (a plan's task titles, summaries built from them):
+  // those are claims even inside a platform record, so the listing is 'mixed' and says which (VER-P8-CQO-005).
+  const read = (path: string, sql: string, label: 'telemetry' | 'claim' | 'mixed', claimFields: string[] = []) =>
     r.add('GET', path, async (req) => {
       const p = await human(deps, req); authorize(p, 'read');
-      return ok({ source: label, rows: await run(() => withScope(deps.pool, scopeOf(p, t), async (c) => (await c.query(sql)).rows)) });
+      const rows = await run(() => withScope(deps.pool, scopeOf(p, t), async (c) => (await c.query(sql)).rows));
+      return ok({ source: claimFields.length ? 'mixed' : label, claim_fields: claimFields, rows });
     });
   read('/v1/tasks', `SELECT id, directive_id, title, department_id, state, maker_id, senior_reviewer_id, verifier_id, attempts, paused_by_kind,
-      requires_tier4, required_offices, artifact_digest, last_error, updated_at FROM work.task ORDER BY created_at DESC LIMIT 200`, 'telemetry');
+      requires_tier4, required_offices, artifact_digest, last_error, updated_at FROM work.task ORDER BY created_at DESC LIMIT 200`, 'telemetry', ['title']);
   read('/v1/directives', `SELECT id, project_id, objective, status, plan_digest, plan_approved_by, budget_ceiling, created_at FROM work.directive ORDER BY created_at DESC LIMIT 50`, 'telemetry');
   read('/v1/approvals', `SELECT id, kind, task_id, directive_id, office, tier, summary, subject_digest, status, requested_by, created_at FROM assurance.approval_request
-      ORDER BY (status = 'pending') DESC, created_at DESC LIMIT 100`, 'telemetry');
+      ORDER BY (status = 'pending') DESC, created_at DESC LIMIT 100`, 'telemetry', ['summary']);
   read('/v1/holds', `SELECT h.*, (SELECT count(*) FROM assurance.hold_task x WHERE x.hold_id = h.id)::int AS tasks FROM assurance.hold h ORDER BY placed_at DESC LIMIT 100`, 'telemetry');
   read('/v1/events', `SELECT event_id, stream_id, seq, event_type, actor_kind, actor_id, source, payload, created_at FROM exec.events ORDER BY id DESC LIMIT 200`, 'mixed');
   read('/v1/audit', `SELECT id, actor_kind, actor_id, action, subject_type, subject_id, decision, detail, created_at FROM audit.audit_event ORDER BY id DESC LIMIT 200`, 'telemetry');

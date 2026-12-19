@@ -68,3 +68,15 @@ export async function withScope<T>(pool: pg.Pool, scope: Scope, fn: (client: pg.
     return fn(client);
   });
 }
+
+/**
+ * Database passwords that were published in this public repository's templates and CI file. They
+ * are acceptable only on a throwaway CI service container; a workspace must never use them
+ * (VER-P8-CISO-001).
+ */
+export const PUBLIC_DEV_PASSWORDS: readonly string[] = ['local-dev-only', 'local-dev-control', 'local-dev-runtime', 'local-dev-gateway', 'local-dev-verifier'];
+
+/** True when a postgres:// URL carries one of the published passwords. */
+export function usesPublicPassword(url: string): boolean {
+  try { return PUBLIC_DEV_PASSWORDS.includes(decodeURIComponent(new URL(url).password)); } catch { return false; }
+}

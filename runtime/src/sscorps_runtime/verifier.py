@@ -20,10 +20,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from .db import Tx, bound, connect, credential_subject
-from .worker import http_json
+from .worker import artifact_content, claim_text, http_json
 
 
-def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stream: str, maker: str, cycle: int) -> dict[str, Any]:
+def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stream: str, maker: str, cycle: int,
+                steps: list[str]) -> dict[str, Any]:
     """One claim, one recorded model output (VER-P6-008): the quote is required and must equal the
     output the gateway recorded for this task. Telemetry proves what the model produced, not that the
     produced content is true; content correctness is the senior reviewer's and the office gates' job."""
@@ -42,12 +43,17 @@ def judge_claim(claim: dict[str, Any], evidence: dict[str, dict[str, Any]], stre
     quote = claim.get("quote")
     if not isinstance(quote, str) or quote != str(e["payload"].get("output", "")):
         return {**base, "label": "SUSPECTED", "reason": "quoted output differs from the recorded model output"}
+    seq = claim["step_seq"]
+    if not 0 <= seq < len(steps) or claim.get("claim") != claim_text(seq, steps[seq]):
+        return {**base, "label": "SUSPECTED", "reason": "claim text is not the platform sentence for this step"}
     return {**base, "label": "CONFIRMED", "evidence": e["event_id"]}
 
 
-def judge_artifact(claims: list[dict[str, Any]], per_claim: list[dict[str, Any]], steps: int, content: dict[str, Any]) -> list[dict[str, Any]]:
-    """Whole-artifact checks: every plan step claimed exactly once, each evidence event used once, and
-    the artifact's outputs are exactly the verified quotes in step order."""
+def judge_artifact(claims: list[dict[str, Any]], per_claim: list[dict[str, Any]], steps: int, content: dict[str, Any],
+                   title: str, cycle: int) -> list[dict[str, Any]]:
+    """Whole-artifact checks: every plan step claimed exactly once, each evidence event used once, the
+    artifact's outputs are exactly the verified quotes in step order, and the body holds nothing but
+    the platform-defined fields (no free-form text, VER-P8-CQO-001)."""
     issues: list[dict[str, Any]] = []
     seqs = [c.get("step_seq") for c in claims]
     if sorted(s for s in seqs if isinstance(s, int)) != list(range(steps)) or len(seqs) != steps:
@@ -58,6 +64,10 @@ def judge_artifact(claims: list[dict[str, Any]], per_claim: list[dict[str, Any]]
     by_step = {c.get("step_seq"): c.get("quote") for c in claims}
     if content.get("outputs") != [by_step.get(i) for i in range(steps)]:
         issues.append({"claim": "artifact outputs equal the verified model outputs", "label": "SUSPECTED", "reason": "content differs"})
+    expected = artifact_content(title, cycle, [str(by_step.get(i)) for i in range(steps)])
+    odd = sorted(k for k in set(content) | set(expected) if k != "outputs" and content.get(k) != expected.get(k))
+    if odd:
+        issues.append({"claim": "artifact holds only platform-defined fields", "label": "SUSPECTED", "reason": f"unexpected or altered: {odd}"})
     return issues
 
 
@@ -76,7 +86,8 @@ class Verifier:
     def run_once(self) -> str | None:
         with bound(self.con, self.cfg.credential) as tx:
             task = tx.one(
-                """SELECT id::text AS id, project_id::text AS project_id, artifact_digest, maker_id, senior_reviewer_id, rework_cycle FROM work.task
+                """SELECT id::text AS id, project_id::text AS project_id, artifact_digest, maker_id, senior_reviewer_id, rework_cycle, title,
+                          coalesce(spec->'steps', '[]'::jsonb) AS steps FROM work.task
                    WHERE state = 'IN_VERIFICATION' AND verifier_id = :v
                      AND NOT EXISTS (SELECT 1 FROM assurance.verification_record r WHERE r.task_id = work.task.id
                                      AND r.artifact_digest = work.task.artifact_digest AND r.verifier_id = :v)
@@ -116,9 +127,10 @@ class Verifier:
                 ids="{" + ",".join(i for i in ids if all(ch in "0123456789abcdef-" for ch in i)) + "}",
             )
             evidence = {r["event_id"]: r for r in rows}
-        per_claim = [judge_claim(c, evidence, task["id"], task["maker_id"], int(task["rework_cycle"])) for c in claims]
-        spec = tx.one("SELECT jsonb_array_length(coalesce(spec->'steps', '[]'::jsonb)) AS n FROM work.task WHERE id = cast(:t as uuid)", t=task["id"])
-        per_claim += judge_artifact(claims, per_claim, int(spec["n"]) if spec else 0, art["content"] or {})
+        steps = [str(s) for s in (task["steps"] or [])]
+        cycle = int(task["rework_cycle"])
+        per_claim = [judge_claim(c, evidence, task["id"], task["maker_id"], cycle, steps) for c in claims]
+        per_claim += judge_artifact(claims, per_claim, len(steps), art["content"] or {}, str(task["title"]), cycle)
         intents = tx.rows(
             "SELECT idempotency_key, payload_digest FROM exec.side_effect WHERE task_id = cast(:t as uuid) AND status = 'INTENT_RECORDED'",
             t=task["id"],

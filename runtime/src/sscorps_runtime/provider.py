@@ -63,6 +63,10 @@ class MockProvider:
                 raise RuntimeError("mock provider internal error")
             digest = hashlib.sha256(prompt.encode()).hexdigest()[:12]
             output = f"Completed: {step}. Result reference {digest}."
+            # Test hook (mock provider only): "mock:expensive" reports far more tokens than the call's
+            # budget reservation covers, to exercise the overrun control (VER-P8-CISO-004).
+            if step == "mock:expensive":
+                return Completion(self.model_id, output, _tokens(prompt), 100_000)
         return Completion(self.model_id, output, _tokens(prompt), _tokens(output))
 
     @staticmethod

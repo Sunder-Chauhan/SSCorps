@@ -22,6 +22,8 @@ const ROOT = join(import.meta.dirname, '..', '..', '..', '..');
 
 export interface Harness {
   owner: Pool; control: Pool; tenantId: string; projectId: string; base: string; gatewayUrl: string; sandbox: string;
+  /** Every gateway process: gatewayUrl first, then the `extraGateways` (separate processes, separate locks). */
+  gatewayUrls: string[];
   session(id: string, roles: HumanRole[], stepUp?: boolean): string;
   call(method: string, path: string, token: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> }>;
   /** Gateway-free one-shot action as one employee. The child gets only that employee's credential,
@@ -39,7 +41,7 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-export async function startHarness(opts: { leaseSeconds?: number; connectorFault?: string; providerFault?: string } = {}): Promise<Harness> {
+export async function startHarness(opts: { leaseSeconds?: number; connectorFault?: string; providerFault?: string; extraGateways?: number } = {}): Promise<Harness> {
   const owner = createPool(process.env.SSCORPS_DATABASE_URL ?? '');
   const control = createPool(process.env.SSCORPS_CONTROL_DATABASE_URL ?? '');
   const { tenantId, projectId } = await seedTenant(owner);
@@ -64,15 +66,25 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
     SSCORPS_SANDBOX_DIR: sandbox, SSCORPS_CONNECTOR_FAULT: opts.connectorFault ?? '', SSCORPS_MOCK_FAULT: opts.providerFault ?? '' });
   const credential = (employee: string, role: 'worker' | 'verifier', projects: string[] = [projectId]) =>
     issueWorkloadCredential(KEYS.SSCORPS_WORKLOAD_KEY, employee, role, tenantId, projects, 600);
-  const gateway: ChildProcess = spawn('uv', ['run', '--project', 'runtime', 'python', '-m', 'sscorps_runtime.drive', 'gateway', String(gwPort)],
-    { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('gateway did not start')), 60_000);
-    gateway.stdout?.on('data', (d: Buffer) => { if (d.toString().includes('listening')) { clearTimeout(timer); resolve(); } });
-    gateway.on('exit', (c) => reject(new Error(`gateway exited ${c}`)));
-  });
+  const startGateway = async (port: number): Promise<ChildProcess> => {
+    const child = spawn('uv', ['run', '--project', 'runtime', 'python', '-m', 'sscorps_runtime.drive', 'gateway', String(port)],
+      { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('gateway did not start')), 60_000);
+      child.stdout?.on('data', (d: Buffer) => { if (d.toString().includes('listening')) { clearTimeout(timer); resolve(); } });
+      child.on('exit', (c) => reject(new Error(`gateway exited ${c}`)));
+    });
+    return child;
+  };
+  const gateways: ChildProcess[] = [await startGateway(gwPort)];
+  const gatewayUrls = [gatewayUrl];
+  for (let i = 0; i < (opts.extraGateways ?? 0); i += 1) {
+    const port = await freePort();
+    gateways.push(await startGateway(port));
+    gatewayUrls.push(`http://127.0.0.1:${port}`);
+  }
   return {
-    owner, control, tenantId, projectId, base, gatewayUrl, sandbox,
+    owner, control, tenantId, projectId, base, gatewayUrl, gatewayUrls, sandbox,
     session: (id, roles, stepUp = false) => identity.issue(id, roles, { stepUp }),
     async call(method, path, token, body) {
       const res = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
@@ -98,8 +110,10 @@ export async function startHarness(opts: { leaseSeconds?: number; connectorFault
     },
     async stop() {
       // uv starts python as a child; end the whole tree so no gateway is left running.
-      if (process.platform === 'win32' && gateway.pid) spawnSync('taskkill', ['/pid', String(gateway.pid), '/T', '/F']);
-      else gateway.kill();
+      for (const gateway of gateways) {
+        if (process.platform === 'win32' && gateway.pid) spawnSync('taskkill', ['/pid', String(gateway.pid), '/T', '/F']);
+        else gateway.kill();
+      }
       await new Promise<void>((r) => server.close(() => r()));
       await control.end();
       await owner.end();

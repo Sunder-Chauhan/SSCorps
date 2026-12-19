@@ -128,12 +128,6 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     const first = await gen('step', 'gw-1');
     expect(first.status).toBe(200);
     expect((await gen('step', 'gw-1')).body.event_id).toBe(first.body.event_id); // replay
-    // A hold on the task is checked before the replay.
-    const ciso = h.session('human:ciso', ['ciso'], true);
-    const hold = await h.call('POST', '/v1/holds', ciso, { hold_type: 'security', office: 'CISO', subject_type: 'task', subject_id: id, project_id: h.projectId, reason: 'gw' });
-    expect(hold.status, JSON.stringify(hold.body)).toBe(201);
-    expect((await gen('step', 'gw-1')).status).toBe(423);
-    expect((await h.call('POST', `/v1/holds/${String(hold.body.hold_id)}/release`, ciso, {})).status).toBe(200);
     // Two concurrent requests with one new key reach the provider once.
     const pair = await Promise.all([gen('step', 'gw-2'), gen('step', 'gw-2')]);
     expect(pair.map((r) => r.status).sort()).toEqual(pair.some((r) => r.status === 409) ? [200, 409] : [200, 200]);
@@ -145,6 +139,38 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     expect((await gen('step', 'mock:fail-once')).status).toBe(502);
     expect(await spent()).toBeCloseTo(before, 4);
     expect((await gen('step', 'mock:fail-once')).status).toBe(200); // the same key is retried, not stuck IN_PROGRESS
+    // VER-P8-CQO-003: spent moves by exactly the recorded cost, to 6 decimal places.
+    const s0 = await spent();
+    const cheap = await gen('step', 'gw-precise');
+    const cost = Number((await h.owner.query('SELECT payload->>\'cost\' AS c FROM exec.events WHERE event_id = $1', [cheap.body.event_id])).rows[0]?.c);
+    expect(cost).toBeGreaterThan(0);
+    expect(cost).toBeLessThan(0.0001); // would round to 0 at 4 decimal places
+    expect(await spent()).toBeCloseTo(s0 + cost, 6);
+    // VER-P8-CISO-004: a call that costs more than its reservation is charged in full, recorded as an
+    // overrun, and once spent passes the ceiling every further call is refused.
+    const ceiling = (await h.owner.query('SELECT ceiling FROM finops.budget WHERE project_id = $1', [h.projectId])).rows[0]?.ceiling;
+    await h.owner.query('UPDATE finops.budget SET ceiling = spent + 0.06 WHERE project_id = $1', [h.projectId]);
+    try {
+      const s1 = await spent();
+      expect((await gen('step', 'mock:expensive')).status).toBe(200);
+      const over = await h.owner.query<{ payload: { cost: string } }>('SELECT payload FROM exec.events WHERE stream_id = $1 AND event_type = $2', [id, 'BudgetOverrun']);
+      expect(over.rowCount).toBe(1);
+      expect(await spent()).toBeCloseTo(s1 + Number(over.rows[0]?.payload.cost), 6);
+      const b = (await h.owner.query('SELECT spent > ceiling AS over FROM finops.budget WHERE project_id = $1', [h.projectId])).rows[0];
+      expect(b?.over).toBe(true);
+      expect((await gen('step', 'gw-after-overrun')).status).toBe(402);
+    } finally {
+      await h.owner.query('UPDATE finops.budget SET ceiling = $2 WHERE project_id = $1', [h.projectId, ceiling]);
+    }
+    // A hold ends the work in flight (VER-P8-CISO-002): the attempt is cancelled, so even a replay of a
+    // finished call is refused, and the token stays dead after the hold is released.
+    const ciso = h.session('human:ciso', ['ciso'], true);
+    const hold = await h.call('POST', '/v1/holds', ciso, { hold_type: 'security', office: 'CISO', subject_type: 'task', subject_id: id, reason: 'gw' });
+    expect(hold.status, JSON.stringify(hold.body)).toBe(201);
+    expect((await gen('step', 'gw-1')).status).toBe(409);
+    expect((await h.owner.query('SELECT status FROM exec.attempt WHERE task_id = $1', [id])).rows.map((r) => r.status)).toEqual(['CANCELLED']);
+    expect((await h.call('POST', `/v1/holds/${String(hold.body.hold_id)}/release`, ciso, {})).status).toBe(200);
+    expect((await gen('step', 'gw-1')).status).toBe(409);
     // A lost lease ends model access.
     await h.owner.query("UPDATE exec.attempt SET lease_expires_at = now() - interval '1 second' WHERE task_id = $1", [id]);
     expect((await gen('step', 'gw-3')).status).toBe(409);
@@ -153,6 +179,15 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, reason: 'gateway test' })).status).toBe(200);
     expect((await gen('step', 'gw-1')).status).toBe(423);
     expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, stopped: false, reason: 'done' })).status).toBe(200);
+  });
+
+  it('VER-P8-CQO-005: AI-written task titles and approval summaries are served as claims', async () => {
+    const reader = h.session('human:cqo', ['cqo']);
+    const tasks = await h.call('GET', '/v1/tasks', reader);
+    expect([tasks.body.source, tasks.body.claim_fields]).toEqual(['mixed', ['title']]);
+    const approvals = await h.call('GET', '/v1/approvals', reader);
+    expect([approvals.body.source, approvals.body.claim_fields]).toEqual(['mixed', ['summary']]);
+    expect((await h.call('GET', '/v1/audit', reader)).body.source).toBe('telemetry');
   });
 
   it('VER-P6R2-001: a workload acts only in its credential\'s projects', async () => {

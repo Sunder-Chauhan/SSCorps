@@ -57,6 +57,13 @@ describe.skipIf(!hasDb)('end-to-end company flow (mock provider)', { timeout: 24
     expect(calls.rows).toHaveLength(2);
     const attempts = await h.owner.query<{ status: string }>('SELECT status FROM exec.attempt WHERE task_id = $1 ORDER BY started_at', [t0?.id]);
     expect(attempts.rows.map((a) => a.status)).toEqual(['ABANDONED', 'SUBMITTED']);
+    // VER-P8-CQO-002: the resumed attempt started from the checkpoint. It made no call at all for step 0
+    // (not even a replay), and it wrote the checkpoint for step 1 only.
+    const replays = await h.owner.query('SELECT 1 FROM exec.events WHERE stream_id = $1 AND event_type = $2', [t0?.id, 'ModelCallReplayed']);
+    expect(replays.rowCount).toBe(0);
+    const cps = await h.owner.query<{ step_seq: number; status: string }>(`SELECT c.step_seq, a.status FROM exec.checkpoint c
+      JOIN exec.attempt a ON a.id = c.attempt_id WHERE c.task_id = $1 ORDER BY c.step_seq`, [t0?.id]);
+    expect(cps.rows).toEqual([{ step_seq: 0, status: 'ABANDONED' }, { step_seq: 1, status: 'SUBMITTED' }]);
     expect((await tasks())[0]?.state).toBe('IN_REVIEW');
   });
 
