@@ -2,6 +2,7 @@
 // carry an allowlisted licence. Copyleft (GPL/AGPL/LGPL/SSPL), source-available (BUSL) or unknown
 // licences fail the build until CLO records an exception in architecture/DEPENDENCY-REGISTER.md.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const ALLOW = new Set([
   'MIT', 'MIT-0', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'BlueOak-1.0.0',
@@ -12,9 +13,11 @@ const ALLOW = new Set([
 // pending, the gate reports CONDITIONAL, never PASS — a maker cannot clear a CLO decision.
 const EXCEPTIONS = [
   { prefix: 'lightningcss', licence: 'MPL-2.0', status: 'ACCEPTED_CLO', reason: 'CLO 2026-12-19 (SSC-VAL-P9-002 D5); build-only via vite (all platform binaries); unmodified' },
+  { prefix: 'pathspec', licence: 'MPL-2.0', status: 'PENDING_CLO', reason: 'VER-P8-CLO-003: build-time only (hatchling dependency), not shipped, unmodified; no CLO decision yet' },
   { prefix: 'postcss-values-parser', licence: 'MPL-2.0', status: 'ACCEPTED_CLO', reason: 'CLO 2026-12-19 (SSC-VAL-P9-002 D5); dev-only via madge; unmodified' },
 ];
-const exceptionFor = (name, licence) => EXCEPTIONS.find((e) => (name === e.prefix || name.startsWith(e.prefix + '-')) && licence === e.licence);
+const exceptionFor = (name, licence) => EXCEPTIONS.find((e) => (name === e.prefix || name.startsWith(e.prefix + '-'))
+  && (licence === e.licence || normalise(licence).join(' AND ') === e.licence));
 const usedExceptions = new Set();
 // First-party packages are not third-party dependencies.
 const FIRST_PARTY = new Set(['sscorps-runtime']);
@@ -26,7 +29,8 @@ function normalise(raw) {
     .replace(/^BSD License$/i, 'BSD-3-Clause')
     .replace(/(^| AND )MIT License(?= AND |$)/gi, '$1MIT')
     .replace(/(^| AND )Apache Software License(?= AND |$)/gi, '$1Apache-2.0')
-    .replace(/^Apache License 2\.0$/i, 'Apache-2.0');
+    .replace(/^Apache License 2\.0$/i, 'Apache-2.0')
+    .replace(/^Mozilla Public License 2\.0 \(MPL 2\.0\)$/i, 'MPL-2.0');
   // "(MIT OR Apache-2.0)" passes if any alternative is allowed; "A AND B" needs all.
   const cleaned = text.replace(/[()]/g, '');
   if (/ OR /i.test(cleaned)) return [cleaned.split(/ OR /i).map((s) => s.trim()).find((s) => ALLOW.has(s)) ?? cleaned];
@@ -59,13 +63,41 @@ for d in m.distributions():
         lic=' AND '.join(cls) if cls else (md.get('License') or '')
     out.append({'name':md['Name'],'version':md['Version'],'license':lic.split('\\n')[0][:80]})
 print(json.dumps(out))`;
-const pyPkgs = JSON.parse(execFileSync('uv', ['run', '--project', 'runtime', 'python', '-c', py], { encoding: 'utf8' }));
-for (const pkg of pyPkgs) {
-  if (FIRST_PARTY.has(pkg.name)) continue;
-  count++;
-  const ex = exceptionFor(pkg.name, pkg.license);
-  if (ex) { usedExceptions.add(`${pkg.name} (${ex.licence}, ${ex.status})`); continue; }
-  if (!normalise(pkg.license).every((l) => ALLOW.has(l))) failures.push(`python ${pkg.name}==${pkg.version}: ${pkg.license || 'UNKNOWN'}`);
+const checkPython = (pkgs, label) => {
+  for (const pkg of pkgs) {
+    if (FIRST_PARTY.has(pkg.name)) continue;
+    count++;
+    const ex = exceptionFor(pkg.name, pkg.license);
+    if (ex) { usedExceptions.add(`${pkg.name} (${ex.licence}, ${ex.status})`); continue; }
+    if (!normalise(pkg.license).every((l) => ALLOW.has(l))) failures.push(`${label} ${pkg.name}==${pkg.version}: ${pkg.license || 'UNKNOWN'}`);
+  }
+};
+checkPython(JSON.parse(execFileSync('uv', ['run', '--project', 'runtime', 'python', '-c', py], { encoding: 'utf8' })), 'python');
+
+// Python build backend (VER-P8-CLO-003): resolve [build-system].requires in an isolated environment and check
+// that tree too; it runs on every build even though it is not shipped.
+const pyproject = readFileSync('runtime/pyproject.toml', 'utf8');
+const buildRequires = [...(/\[build-system\][^[]*?requires\s*=\s*\[([^\]]*)\]/.exec(pyproject)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+if (!buildRequires.length) failures.push('python build-system: no requires found in runtime/pyproject.toml');
+const withArgs = buildRequires.flatMap((r) => ['--with', r]);
+checkPython(JSON.parse(execFileSync('uv', ['run', '--isolated', '--no-project', ...withArgs, 'python', '-c', py], { encoding: 'utf8' }))
+  .filter((p) => !['pip', 'setuptools', 'wheel'].includes(p.name) || buildRequires.some((r) => r.startsWith(p.name))), 'python-build');
+
+// Container images (VER-P8-CLO-003): every image the repository runs must be in this register. These run
+// locally and in CI only and are never redistributed; their base OS layers carry other licences (GPL
+// packages included), so each stays PENDING_CLO until the CLO records a decision.
+const IMAGES = {
+  'pgvector/pgvector': { licence: 'PostgreSQL (PostgreSQL, pgvector) + Debian base layers', status: 'PENDING_CLO' },
+  'quay.io/keycloak/keycloak': { licence: 'Apache-2.0 (Keycloak) + UBI base layers', status: 'PENDING_CLO' },
+};
+for (const file of ['deploy/compose.yaml', '.github/workflows/ci.yml']) {
+  for (const m of readFileSync(file, 'utf8').matchAll(/^\s*image:\s*([^\s#]+)/gm)) {
+    const repo = m[1].split('@')[0].replace(/:[^/]*$/, '');
+    count++;
+    const reg = IMAGES[repo];
+    if (!reg) failures.push(`image ${m[1]} (${file}): not in the image register`);
+    else usedExceptions.add(`image ${repo} (${reg.licence}, ${reg.status})`);
+  }
 }
 
 if (failures.length) {

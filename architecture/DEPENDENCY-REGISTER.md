@@ -67,6 +67,16 @@ The control plane HTTP layer uses `node:http` and capability tokens use `node:cr
 | `lightningcss` and every platform binary `lightningcss-*` (e.g. `-win32-x64-msvc`, `-linux-x64-gnu`) | MPL-2.0 | `vite` | Build-time CSS processing | Used unmodified, build-time only, not shipped inside SSCorps artifacts. MPL-2.0 obligations attach to modified MPL files only. |
 | `postcss-values-parser` | MPL-2.0 | `madge` | Dev-time circular-import scan | Used unmodified, dev-time only, never shipped. |
 
+### 3.1 Pending `CLO` decision (VER-P8-CLO-003, 2026-12-19)
+
+The gate now also checks the Python build backend (`[build-system].requires`, resolved in an isolated environment) and every container image the repository runs (`deploy/compose.yaml`, `.github/workflows/ci.yml`). An image missing from the gate's register fails the gate. These items have **no** `CLO` decision, so the gate reports `CONDITIONAL`:
+
+| Item | Licence (as declared upstream) | Pulled in by | Use | Maker assessment |
+|---|---|---|---|---|
+| `pathspec` 1.1.1 | MPL-2.0 | `hatchling` 1.33.0 (MIT), the runtime's build backend | Build-time only | Used unmodified to build the runtime wheel; not shipped inside it. |
+| `pgvector/pgvector:pg17` (pinned by digest) | PostgreSQL License (PostgreSQL, pgvector); Debian base layers include GPL-licensed packages | `deploy/compose.yaml`, CI service | Local and CI database | Pulled and run, never redistributed. Whether running it is redistribution is SUSPECTED not to be, and needs `CLO`. |
+| `quay.io/keycloak/keycloak:26.4` | Apache-2.0 (Keycloak); Red Hat UBI base layers | `deploy/compose.yaml` (opt-in `oidc` profile, D8) | Local identity provider | Pulled and run, never redistributed. Pin by digest after first use. |
+
 Each exception is bound to its package-name prefix **and** to MPL-2.0 exactly, so it can never cover a different licence. While any exception is pending (`PENDING_CLO`), the gate reports **`CONDITIONAL`**, not `PASS`: CI can run, but the licence position is not cleared, and no milestone that relies on these packages can be put forward as licence-clean until `CLO` records a decision. A maker cannot clear a `CLO` decision: if `CLO` rejects an exception, remove it from the gate. The build will then fail until the dependency is replaced (for example, a Vite configuration without `lightningcss`, or a different cycle checker).
 
 ## 4. Transitive totals (2026-12-18)
