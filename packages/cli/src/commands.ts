@@ -185,6 +185,7 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
   requireLocal(env);
   const all = { ...(process.env as EnvMap), ...env };
   const { employees, projects } = await discoverWork(env.SSCORPS_CONTROL_DATABASE_URL ?? '', env.SSCORPS_TENANT_ID ?? '');
+  if (projects.length >= 50) console.warn('This workspace has 50 or more active projects; workers serve only the first 50 (one credential holds at most 50).');
   if (!projects.length) throw new Error('No active project in this workspace. Run `sscorps install`, or `sscorps onboard <manifest>`.');
   const procs: Proc[] = [];
   const launch = (label: string, kind: ProcessKind, cmd: string, args: string[], extra: EnvMap = {}) => {
@@ -194,6 +195,8 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
     child.stdout?.on('data', (d: Buffer) => console.log(prefix(d)));
     child.stderr?.on('data', (d: Buffer) => console.error(prefix(d)));
     child.on('exit', (code) => console.log(`[${label}] exited ${code ?? ''}`));
+    // A child that cannot start takes the rest down with it: no half-running company (PILOT-001).
+    child.on('error', (err) => { console.error(`[${label}] failed to start: ${err.message}; stopping everything`); stop(); });
     procs.push({ label, child });
   };
   const stop = () => {

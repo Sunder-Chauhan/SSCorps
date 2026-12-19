@@ -1,7 +1,7 @@
 // Pure helpers for the CLI: .env handling and per-process environments. No I/O here, so the rules
 // that keep secrets out of AI processes are unit-tested (VER-P6-002).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { usesPublicPassword } from '@sscorps/db';
+import { PUBLIC_DEV_PASSWORDS, usesPublicPassword } from '@sscorps/db';
 
 export type EnvMap = Record<string, string>;
 
@@ -48,13 +48,14 @@ export function generatedDefaults(current: EnvMap = {}): EnvMap {
     SSCORPS_WORKLOAD_KEY: key(),
   };
   for (const [name, role] of Object.entries(DB_URLS)) out[name] = dbUrl(role, key());
-  const owner = current.SSCORPS_DATABASE_URL && !usesPublicPassword(current.SSCORPS_DATABASE_URL) ? current.SSCORPS_DATABASE_URL : out.SSCORPS_DATABASE_URL ?? '';
+  const keep = current.SSCORPS_DATABASE_URL && !usesPublicPassword(current.SSCORPS_DATABASE_URL);
+  const owner = keep ? current.SSCORPS_DATABASE_URL ?? '' : out.SSCORPS_DATABASE_URL ?? '';
   out.SSCORPS_DB_OWNER_PASSWORD = decodeURIComponent(new URL(owner).password);
   return out;
 }
 
 /** A value counts as unset when empty or when it carries a password published in this repository. */
-const unset = (v: string | undefined): boolean => !v || usesPublicPassword(v);
+const unset = (v: string | undefined): boolean => !v || usesPublicPassword(v) || PUBLIC_DEV_PASSWORDS.includes(v);
 
 /**
  * Fill the template's empty values from `defaults` without ever replacing a value the operator

@@ -72,6 +72,10 @@ describe('sscorps CLI', () => {
     expect(urls.filter((n) => usesPublicPassword(env[n] ?? ''))).toEqual([]);
     expect(env.SSCORPS_CONTROL_DATABASE_URL).toBe(old.SSCORPS_CONTROL_DATABASE_URL);
     expect(env.SSCORPS_DB_OWNER_PASSWORD).toBe(decodeURIComponent(new URL(env.SSCORPS_DATABASE_URL ?? '').password));
+    // VER-P8R-004: a published owner password field is replaced too, and always matches the owner URL.
+    const stale = parseEnv(mergeEnv(tpl, { ...old, SSCORPS_DB_OWNER_PASSWORD: 'local-dev-only' }, generatedDefaults(old)).text);
+    expect(stale.SSCORPS_DB_OWNER_PASSWORD).not.toBe('local-dev-only');
+    expect(stale.SSCORPS_DB_OWNER_PASSWORD).toBe(decodeURIComponent(new URL(stale.SSCORPS_DATABASE_URL ?? '').password));
     const mine = { SSCORPS_DATABASE_URL: dbUrl('sscorps_owner', 'operator-chosen-owner-pw') };
     expect(parseEnv(mergeEnv(tpl, mine, generatedDefaults(mine)).text).SSCORPS_DB_OWNER_PASSWORD).toBe('operator-chosen-owner-pw');
   });

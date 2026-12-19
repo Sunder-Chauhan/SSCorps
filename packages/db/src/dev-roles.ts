@@ -14,7 +14,8 @@ export async function enableDevLogins(ownerUrl: string): Promise<void> {
   const host = new URL(ownerUrl).hostname;
   if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) throw new Error(`Refusing to set development passwords on non-local host ${host}`);
   // Published passwords are allowed only where explicitly opted in: CI's throwaway service container.
-  if (process.env.SSCORPS_ALLOW_PUBLIC_DEV_PASSWORDS !== '1') {
+  // The opt-in counts only on a CI runner (VER-P8R-005b): a developer machine cannot switch it on.
+  if (!(process.env.SSCORPS_ALLOW_PUBLIC_DEV_PASSWORDS === '1' && process.env.CI === 'true')) {
     const public_ = ['SSCORPS_DATABASE_URL', ...Object.values(ROLE_ENV)].filter((n) => usesPublicPassword(process.env[n] ?? ''));
     if (public_.length) throw new Error(`${public_.join(', ')} use a password published in this repository. Run \`sscorps init\` to generate your own, then \`sscorps install\`.`);
   }

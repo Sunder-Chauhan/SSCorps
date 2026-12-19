@@ -181,6 +181,18 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     expect((await h.call('POST', '/v1/emergency-stop', ceo, { scope: 'project', scope_id: h.projectId, stopped: false, reason: 'done' })).status).toBe(200);
   });
 
+  it('VER-P8R-003: a project hold refuses the AI CEO\'s plan calls at the gateway', async () => {
+    const ciso = h.session('human:ciso', ['ciso'], true);
+    const hold = await h.call('POST', '/v1/holds', ciso, { hold_type: 'security', office: 'CISO', subject_type: 'project', subject_id: h.projectId, reason: 'r003' });
+    expect(hold.status, JSON.stringify(hold.body)).toBe(201);
+    try {
+      const res = await h.call('POST', '/v1/directives', ceo, { project_id: h.projectId, objective: 'Held project', budget: 1 });
+      expect(res.status, JSON.stringify(res.body)).toBe(423);
+    } finally {
+      expect((await h.call('POST', `/v1/holds/${String(hold.body.hold_id)}/release`, ciso, {})).status).toBe(200);
+    }
+  });
+
   it('VER-P8-CQO-005: AI-written task titles and approval summaries are served as claims', async () => {
     const reader = h.session('human:cqo', ['cqo']);
     const tasks = await h.call('GET', '/v1/tasks', reader);

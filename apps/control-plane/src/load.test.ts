@@ -20,6 +20,7 @@ describe.skipIf(!enabled)('load and cost (mock provider)', { timeout: 300_000 },
       VALUES ($1, $2, $3, 'load test', 1, 'human:ceo', 'active')`, [directiveId, h.tenantId, h.projectId]);
   }, 120_000);
   afterAll(async () => {
+    await h.owner.query('ALTER TABLE finops.budget DROP CONSTRAINT IF EXISTS load_test_no_overreservation');
     console.log(`LOAD-REPORT ${JSON.stringify(report)}`);
     await h.stop();
   });
@@ -64,8 +65,13 @@ describe.skipIf(!enabled)('load and cost (mock provider)', { timeout: 300_000 },
 
   it('the budget guard never lets spend exceed the ceiling under concurrent model calls', async () => {
     const [task] = await makeTasks(1, 'engineering', 'eng-maker-01', 'eng-reviewer-01');
-    await h.owner.query(`INSERT INTO finops.budget (tenant_id, project_id, ceiling, spent) VALUES ($1, $2, 0.12, 0)
-      ON CONFLICT (project_id) DO UPDATE SET ceiling = 0.12, spent = 0`, [h.tenantId, h.projectId]);
+    // The ceiling fits ONE reservation (0.05) but not two, so two gateways racing a check-then-act guard
+    // would both reserve (VER-P8R-001). A temporary constraint makes any over-reservation, even a transient
+    // one later undone by the true-up, fail the request instead of hiding in the final total.
+    await h.owner.query(`INSERT INTO finops.budget (tenant_id, project_id, ceiling, spent) VALUES ($1, $2, 0.07, 0)
+      ON CONFLICT (project_id) DO UPDATE SET ceiling = 0.07, spent = 0`, [h.tenantId, h.projectId]);
+    await h.owner.query(`ALTER TABLE finops.budget ADD CONSTRAINT load_test_no_overreservation
+      CHECK (project_id <> '${h.projectId}'::uuid OR spent <= ceiling) NOT VALID`);
     let token = '';
     for (let i = 0; i < 70 && !token; i += 1) { // the claim test left other READY tasks for this maker only if it failed
       const c = await post(`${h.base}/v1/work/claim`, h.credential('eng-maker-01', 'worker'), { mode: 'work', worker_id: 'budget' });
@@ -73,17 +79,16 @@ describe.skipIf(!enabled)('load and cost (mock provider)', { timeout: 300_000 },
       if (!c.body.task) break;
     }
     expect(token).not.toBe('');
-    // Two gateway processes, so the in-process lock cannot serialize them: only the atomic SQL guard can
-    // keep spend under the ceiling (VER-P8-CQO-004).
+    // Two gateway processes, so the in-process lock cannot serialize them (VER-P8-CQO-004).
     const calls = await Promise.all(Array.from({ length: 40 }, (_, i) =>
       post(`${h.gatewayUrls[i % h.gatewayUrls.length]}/v1/generate`, token, { purpose: 'step', input: { title: 'budget', step: `s${i}` }, idempotency_key: `${task}:load:${i}` })));
     const by = calls.reduce<Record<number, number>>((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {});
+    await h.owner.query('ALTER TABLE finops.budget DROP CONSTRAINT load_test_no_overreservation');
+    // A racy guard trips the constraint and the request fails with 500, so only 200 and 402 are allowed.
     expect(Object.keys(by).every((s) => s === '200' || s === '402'), JSON.stringify(by)).toBe(true);
     // The guard must admit work, not just refuse it: a guard that refuses everything fails here.
     expect(by[200] ?? 0, JSON.stringify(by)).toBeGreaterThan(0);
-    expect(by[402] ?? 0, JSON.stringify(by)).toBeGreaterThan(0); // 40 x 0.05 > 0.12, so some must be refused
-    // At most floor(ceiling / reservation) calls can hold a reservation at once, whatever the gateway.
-    expect(by[200] ?? 0).toBeLessThanOrEqual(40);
+    expect(by[402] ?? 0, JSON.stringify(by)).toBeGreaterThan(0); // 40 x 0.05 > 0.07, so some must be refused
     const okByGateway = h.gatewayUrls.map((_, g) => calls.filter((r, i) => i % h.gatewayUrls.length === g && r.status === 200).length);
     const b = await h.owner.query<{ ceiling: string; spent: string }>('SELECT ceiling, spent FROM finops.budget WHERE project_id = $1', [h.projectId]);
     expect(Number(b.rows[0]?.spent)).toBeLessThanOrEqual(Number(b.rows[0]?.ceiling));
