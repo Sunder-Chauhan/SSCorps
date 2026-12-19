@@ -15,7 +15,7 @@ import { chatWithAiCeo, createDirective, directiveReport, type ModelClient } fro
 import type { Principal } from './pdp.ts';
 
 /** Public sign-in settings the Command Center needs for the OIDC code + PKCE flow (D8). No secrets. */
-export interface AuthConfig { issuer: string; clientId: string; audience: string }
+interface AuthConfig { issuer: string; clientId: string; audience: string }
 export interface ApiDeps { pool: Pool; identity: IdentityAdapter; model: ModelClient; engine: EngineConfig; workloadKey: string; tenantId: string; auth?: AuthConfig }
 
 const STATUS: Record<string, number> = {

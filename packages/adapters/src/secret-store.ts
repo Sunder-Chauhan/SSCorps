@@ -4,6 +4,7 @@
 // opens the store; it hands each process just the secrets its trust zone needs (process-env.ts).
 // Residual (CISO): processes of the same OS user can still read the key file. Separate OS service
 // accounts per trust zone are the production step after this one.
+import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -54,6 +55,19 @@ export function defaultKeyPath(tenantId: string, env: Record<string, string | un
 }
 
 /** The store key: SSCORPS_MASTER_KEY (base64url, 32 bytes) or the key file; `create` makes the file if absent. */
+/**
+ * Owner-only access to the key file. POSIX: mode 0600. Windows ignores the mode bits, so drop inherited
+ * permissions and grant only the current user full control (VER-P8-CISO-008 f). Fails loudly: a key file
+ * others can read is not created silently.
+ */
+function restrictToOwner(path: string): void {
+  if (process.platform !== 'win32') { chmodSync(path, 0o600); return; }
+  const user = process.env.USERNAME ?? '';
+  const domain = process.env.USERDOMAIN;
+  const r = spawnSync('icacls', [path, '/inheritance:r', '/grant:r', `${domain ? `${domain}\\` : ''}${user}:F`], { encoding: 'utf8' });
+  if (!user || r.status !== 0) throw new Error(`could not restrict ${path} to its owner: ${r.stderr || r.stdout || 'USERNAME unset'}`);
+}
+
 export function loadStoreKey(keyPath: string, opts: { create?: boolean; env?: Record<string, string | undefined> } = {}): Buffer {
   const fromEnv = (opts.env ?? process.env).SSCORPS_MASTER_KEY;
   if (fromEnv) {
@@ -65,7 +79,7 @@ export function loadStoreKey(keyPath: string, opts: { create?: boolean; env?: Re
     if (!opts.create) throw new Error(`No secret-store key at ${keyPath}. Run \`sscorps init\`, or set SSCORPS_MASTER_KEY.`);
     mkdirSync(dirname(keyPath), { recursive: true });
     writeFileSync(keyPath, `${randomBytes(32).toString('base64url')}\n`, { mode: 0o600, flag: 'wx' });
-    try { chmodSync(keyPath, 0o600); } catch { /* best effort on Windows; the profile directory is per-user */ }
+    restrictToOwner(keyPath);
   }
   const k = Buffer.from(readFileSync(keyPath, 'utf8').trim(), 'base64url');
   if (k.length !== 32) throw new Error(`The key at ${keyPath} is not 32 bytes`);

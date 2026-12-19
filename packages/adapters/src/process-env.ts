@@ -17,7 +17,9 @@ const ALLOW: Record<ProcessKind, readonly string[]> = {
 };
 // Operating-system variables a child needs to start at all (PATH to find uv/node, Windows basics).
 const SYSTEM = ['PATH', 'Path', 'PATHEXT', 'SYSTEMROOT', 'SystemRoot', 'COMSPEC', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA',
-  'LOCALAPPDATA', 'PROGRAMDATA', 'UV_CACHE_DIR', 'PNPM_HOME'];
+  'LOCALAPPDATA', 'PROGRAMDATA', 'UV_CACHE_DIR', 'PNPM_HOME',
+  // Not a secret: lets each child exit when the supervisor dies (PILOT-002).
+  'SSCORPS_SUPERVISOR_PID'];
 
 export function childEnv(kind: ProcessKind, env: Record<string, string | undefined>, extra: EnvMap = {}): EnvMap {
   const out: EnvMap = {};
@@ -26,4 +28,19 @@ export function childEnv(kind: ProcessKind, env: Record<string, string | undefin
     if (v !== undefined) out[name] = v;
   }
   return { ...out, ...extra };
+}
+
+/**
+ * Exit when the sscorps supervisor (SSCORPS_SUPERVISOR_PID) is gone, so a supervisor killed without cleanup
+ * leaves nothing running (PILOT-002). Polls every 2 s; the timer does not keep the process alive.
+ */
+export function watchSupervisor(env: Record<string, string | undefined> = process.env, exit: (code: number) => void = (c) => process.exit(c)): void {
+  const pid = Number(env.SSCORPS_SUPERVISOR_PID ?? 0);
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  const timer = setInterval(() => {
+    try { process.kill(pid, 0); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ESRCH') { clearInterval(timer); exit(3); }
+    }
+  }, 2000);
+  timer.unref();
 }

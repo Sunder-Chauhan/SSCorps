@@ -38,6 +38,40 @@ TRUSTED_ONLY = ("SSCORPS_DATABASE_URL", "SSCORPS_CONTROL_DATABASE_URL", "SSCORPS
                 "SSCORPS_WORKLOAD_KEY", "SSCORPS_TOKEN_KEY", "SSCORPS_SESSION_KEY")
 
 
+def watch_supervisor(env: dict[str, str] | os._Environ[str] = os.environ) -> None:
+    """Exit when the sscorps supervisor dies, even if it was killed without cleaning up (PILOT-002).
+
+    On Windows a killed `uv` leaves its Python child running with no parent for `taskkill /T` to
+    follow, so each process watches the supervisor itself. Windows: a handle opened now keeps naming
+    that process, so a reused PID cannot fool the watch. Elsewhere: poll the PID.
+    """
+    pid = int(env.get("SSCORPS_SUPERVISOR_PID") or 0)
+    if pid <= 0:
+        return
+    if os.name == "nt":
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            os._exit(3)  # the supervisor is already gone
+
+        def wait() -> None:
+            kernel32.WaitForSingleObject(handle, 0xFFFFFFFF)
+            os._exit(3)
+    else:
+
+        def wait() -> None:
+            while True:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    os._exit(3)
+                time.sleep(2)
+
+    threading.Thread(target=wait, name="supervisor-watch", daemon=True).start()
+
+
 def refuse_trusted_settings(env: dict[str, str] | os._Environ[str]) -> None:
     present = sorted(k for k in TRUSTED_ONLY if env.get(k))
     if present:
@@ -58,6 +92,7 @@ def _loop(step, label: str, interval: float = 1.0) -> int:
 
 
 def worker_main() -> int:
+    watch_supervisor()
     _require_local()
     refuse_trusted_settings(os.environ)
     w = Worker(WorkerConfig(_env("SSCORPS_WORKLOAD_CREDENTIAL"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787"),
@@ -84,6 +119,7 @@ def _provider() -> Any:
 
 
 def gateway_main() -> int:
+    watch_supervisor()
     _require_local()
     gw = Gateway(GatewayConfig(_env("SSCORPS_TOKEN_KEY"), _env("SSCORPS_TENANT_ID"),
                                Path(os.environ.get("SSCORPS_SANDBOX_DIR", ".sscorps/sandbox"))), _provider())
@@ -95,6 +131,7 @@ def gateway_main() -> int:
 
 
 def verifier_main() -> int:
+    watch_supervisor()
     _require_local()
     refuse_trusted_settings(os.environ)
     v = Verifier(VerifierConfig(_env("SSCORPS_WORKLOAD_CREDENTIAL"), os.environ.get("SSCORPS_CONTROL_URL", "http://127.0.0.1:8787")))

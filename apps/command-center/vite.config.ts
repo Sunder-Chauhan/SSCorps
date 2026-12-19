@@ -44,8 +44,22 @@ const CONTENT_SECURITY_POLICY =
   `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'${IDP_ORIGIN ? ` ${IDP_ORIGIN}` : ''}; ` +
   "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
+/** Dev server only: stop when the sscorps supervisor is gone, so a killed supervisor leaves no UI behind (PILOT-002). */
+function exitWithSupervisor(): Plugin {
+  return {
+    name: 'sscorps-exit-with-supervisor',
+    configureServer() {
+      const pid = Number(process.env.SSCORPS_SUPERVISOR_PID ?? 0);
+      if (!(pid > 0)) return;
+      setInterval(() => {
+        try { process.kill(pid, 0); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') process.exit(3); }
+      }, 2000).unref();
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), thirdPartyNotices()],
+  plugins: [react(), thirdPartyNotices(), exitWithSupervisor()],
   server: {
     host: '127.0.0.1', port: 5173,
     headers: { 'content-security-policy': CONTENT_SECURITY_POLICY.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"), 'x-frame-options': 'DENY' },

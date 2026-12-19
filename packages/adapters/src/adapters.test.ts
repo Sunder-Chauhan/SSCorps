@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { hasFreshStepUp, LocalIdentityAdapter, LocalSecretAdapter } from './index.ts';
 
@@ -12,6 +13,18 @@ describe('LocalIdentityAdapter', () => {
     const forged = Buffer.from(JSON.stringify({ sub: 'ceo', roles: ['human_ceo', 'ciso'], exp: 9e9 })).toString('base64url');
     expect(await idp.verify(`${forged}.${sig}`)).toBeUndefined();
     expect(await idp.verify(`${body}.${sig}.x`)).toBeUndefined();
+  });
+  it('refuses a correctly signed token that is not a human session (kind/aud, VER-P8-CISO-008)', async () => {
+    const idp = new LocalIdentityAdapter(KEY, 'development');
+    const sign = (claims: object) => {
+      const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
+      return `${body}.${createHmac('sha256', Buffer.from(KEY, 'utf8')).update(body).digest('base64url')}`;
+    };
+    const exp = Math.floor(Date.now() / 1000) + 60;
+    expect(await idp.verify(sign({ kind: 'human', aud: 'sscorps-control', sub: 'ceo', roles: ['human_ceo'], exp }))).toMatchObject({ id: 'ceo' });
+    expect(await idp.verify(sign({ sub: 'ceo', roles: ['human_ceo'], exp }))).toBeUndefined();
+    expect(await idp.verify(sign({ kind: 'workload', aud: 'sscorps-control', sub: 'ceo', roles: ['human_ceo'], exp }))).toBeUndefined();
+    expect(await idp.verify(sign({ kind: 'human', aud: 'model-gateway', sub: 'ceo', roles: ['human_ceo'], exp }))).toBeUndefined();
   });
   it('expires sessions and caps their lifetime at 8 hours', async () => {
     const idp = new LocalIdentityAdapter(KEY, 'development');

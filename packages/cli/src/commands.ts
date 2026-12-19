@@ -1,7 +1,7 @@
 // CLI commands with side effects. Local development only (SSCORPS_ENV=development): the identity and
 // secret adapters are stubs until OQ-ARC-01 and OQ-ARC-05 are decided.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { childEnv, defaultKeyPath, isSecretName, LocalIdentityAdapter, loadStoreKey, readStore, writeStore, type HumanRole, type ProcessKind } from '@sscorps/adapters';
 import { issueWorkloadCredential } from '@sscorps/contracts';
@@ -175,6 +175,45 @@ export function session(root: string, role: HumanRole, stepUp: boolean, name = `
 
 interface Proc { label: string; child: ChildProcess }
 
+// PILOT-002: the supervisor records its children so a later `sscorps stop` (or the next start) can end
+// them even when the supervisor itself was killed without a chance to clean up.
+const runFile = (root: string) => join(root, '.sscorps', 'run.json');
+// Only processes with one of these image names are ever killed from the file, so a reused PID that now
+// belongs to some unrelated program is left alone.
+const OUR_IMAGES = new Set(['node', 'node.exe', 'uv', 'uv.exe', 'python', 'python.exe', 'python3', 'cmd.exe', 'sh', 'bash']);
+
+function imageOf(pid: number): string | undefined {
+  if (isWin) {
+    const r = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8' });
+    const name = /^"([^"]+)"/.exec(r.stdout?.trim() ?? '')?.[1];
+    return name?.toLowerCase();
+  }
+  const r = spawnSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim().split('/').pop() : undefined;
+}
+
+function killTree(pid: number): void {
+  if (isWin) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F']);
+  else try { process.kill(pid, 'SIGTERM'); } catch { /* already gone */ }
+}
+
+/** `sscorps stop`: end the children a previous supervisor recorded. Returns how many were stopped. */
+export function stopRecorded(root: string): number {
+  if (!existsSync(runFile(root))) return 0;
+  let n = 0;
+  try {
+    const rec = JSON.parse(readFileSync(runFile(root), 'utf8')) as { children?: { label: string; pid: number }[] };
+    for (const c of rec.children ?? []) {
+      if (!Number.isInteger(c.pid) || c.pid <= 0 || !OUR_IMAGES.has(imageOf(c.pid) ?? '')) continue;
+      killTree(c.pid);
+      n += 1;
+    }
+  } finally {
+    rmSync(runFile(root), { force: true });
+  }
+  return n;
+}
+
 /** `sscorps start`: control plane, gateway, one worker per AI employee, verifiers and the Command Center. */
 /**
  * What the supervisor runs: the active AI employees and the workspace's active projects (onboarded ones
@@ -195,32 +234,43 @@ export async function discoverWork(controlUrl: string, tenantId: string): Promis
   }
 }
 
-export async function start(root: string, opts: { ui?: boolean } = {}): Promise<() => void> {
+export async function start(root: string, opts: { ui?: boolean; onFatal?: (code: number) => void } = {}): Promise<() => void> {
   const env = readEnv(root);
   requireLocal(env);
-  const all = { ...(process.env as EnvMap), ...env };
+  const all = { ...(process.env as EnvMap), ...env, SSCORPS_SUPERVISOR_PID: String(process.pid) };
   const { employees, projects } = await discoverWork(env.SSCORPS_CONTROL_DATABASE_URL ?? '', env.SSCORPS_TENANT_ID ?? '');
   if (projects.length >= 50) console.warn('This workspace has 50 or more active projects; workers serve only the first 50 (one credential holds at most 50).');
   if (!projects.length) throw new Error('No active project in this workspace. Run `sscorps install`, or `sscorps onboard <manifest>`.');
+  const leftover = stopRecorded(root);
+  if (leftover) console.warn(`Stopped ${leftover} process(es) left by a previous supervisor that did not exit cleanly.`);
   const procs: Proc[] = [];
+  let stopping = false;
   const launch = (label: string, kind: ProcessKind, cmd: string, args: string[], extra: EnvMap = {}) => {
-    const [c, a, shell] = cmd === process.execPath ? [cmd, args, false] : shellArgs(cmd, args);
+    // node and uv are executables and start without a shell, so a missing one raises 'error' (ENOENT) instead
+    // of a shell's exit 1 (VER-P8R2-001); pnpm is a .cmd on Windows and still needs one.
+    const [c, a, shell] = cmd === process.execPath || cmd === 'uv' ? [cmd, args, false] : shellArgs(cmd, args);
     const child = spawn(c, a, { cwd: root, env: childEnv(kind, all, extra), stdio: ['ignore', 'pipe', 'pipe'], shell });
     const prefix = (d: Buffer) => d.toString().split(/\r?\n/).filter(Boolean).map((l) => `[${label}] ${l}`).join('\n');
     child.stdout?.on('data', (d: Buffer) => console.log(prefix(d)));
     child.stderr?.on('data', (d: Buffer) => console.error(prefix(d)));
-    child.on('exit', (code) => console.log(`[${label}] exited ${code ?? ''}`));
+    child.on('exit', (code) => {
+      console.log(`[${label}] exited ${code ?? ''}`);
+      // Any child that ends on its own (a shell's "command not found" included) ends the company (VER-P8R2-001).
+      if (!stopping) { console.error(`[${label}] stopped unexpectedly; stopping everything`); stop(); opts.onFatal?.(1); }
+    });
     // A child that cannot start takes the rest down with it: no half-running company (PILOT-001).
-    child.on('error', (err) => { console.error(`[${label}] failed to start: ${err.message}; stopping everything`); stop(); });
+    child.on('error', (err) => { console.error(`[${label}] failed to start: ${err.message}; stopping everything`); stop(); opts.onFatal?.(1); });
     procs.push({ label, child });
   };
   const stop = () => {
+    stopping = true;
     for (const p of procs) {
       if (p.child.exitCode !== null || !p.child.pid) continue;
       // uv and pnpm start their own children; end each whole tree.
-      if (isWin) spawnSync('taskkill', ['/pid', String(p.child.pid), '/T', '/F']);
+      if (isWin) killTree(p.child.pid);
       else p.child.kill('SIGTERM');
     }
+    rmSync(runFile(root), { force: true });
   };
   try {
     // Credentials first: a failure here must not leave half a company running.
@@ -236,6 +286,8 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
         { SSCORPS_WORKLOAD_CREDENTIAL: credential });
     }
     if (opts.ui !== false) launch('command-center', 'ui', 'pnpm', ['--filter', '@sscorps/command-center', 'dev']);
+    mkdirSync(join(root, '.sscorps'), { recursive: true });
+    writeFileSync(runFile(root), JSON.stringify({ supervisor: process.pid, children: procs.map((p) => ({ label: p.label, pid: p.child.pid })) }));
   } catch (e) {
     stop();
     throw e;

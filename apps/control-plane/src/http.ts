@@ -31,6 +31,10 @@ export class Router {
     res.setHeader('content-type', 'application/json; charset=utf-8');
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('cache-control', 'no-store');
+    // The API serves JSON only: nothing may load, frame or refer from it (VER-P8-CISO-008).
+    res.setHeader('content-security-policy', "default-src 'none'; frame-ancestors 'none'");
+    res.setHeader('x-frame-options', 'DENY');
+    res.setHeader('referrer-policy', 'no-referrer');
     try {
       const url = new URL(req.url ?? '/', 'http://localhost');
       let path: string;

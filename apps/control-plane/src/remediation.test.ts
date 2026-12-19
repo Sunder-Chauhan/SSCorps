@@ -188,6 +188,9 @@ describe.skipIf(!hasDb)('M5 review remediation (mock provider)', { timeout: 300_
     try {
       const res = await h.call('POST', '/v1/directives', ceo, { project_id: h.projectId, objective: 'Held project', budget: 1 });
       expect(res.status, JSON.stringify(res.body)).toBe(423);
+      // VER-P8R2-002: nothing was half-created.
+      const left = await h.owner.query(`SELECT 1 FROM work.directive WHERE project_id = $1 AND objective = 'Held project'`, [h.projectId]);
+      expect(left.rowCount).toBe(0);
     } finally {
       expect((await h.call('POST', `/v1/holds/${String(hold.body.hold_id)}/release`, ciso, {})).status).toBe(200);
     }

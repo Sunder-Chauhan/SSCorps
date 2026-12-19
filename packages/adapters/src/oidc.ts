@@ -6,7 +6,7 @@
 //   - roles: realm_access.roles (Keycloak) or roles, kept only if they are SSCorps human roles;
 //   - step-up: a login within STEP_UP_WINDOW_MS (auth_time) counts as step-up for Tier 4 decisions;
 //     the Command Center forces it with prompt=login&max_age=0.
-import { createPublicKey, verify as verifySignature, type JsonWebKey, type KeyObject } from 'node:crypto';
+import { createPublicKey, verify as verifySignature, type KeyObject, type webcrypto } from 'node:crypto';
 import type { HumanPrincipal, HumanRole, IdentityAdapter } from './identity.ts';
 
 const ROLES: ReadonlySet<string> = new Set<HumanRole>(['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo']);
@@ -21,7 +21,7 @@ export interface OidcConfig {
   fetch?: typeof fetch;
 }
 
-interface Jwk extends JsonWebKey { kid?: string; use?: string; alg?: string }
+interface Jwk extends webcrypto.JsonWebKey { kid?: string }
 interface Header { alg?: string; kid?: string; typ?: string }
 interface Claims {
   iss?: string; aud?: string | string[]; sub?: string; exp?: number; nbf?: number; auth_time?: number;

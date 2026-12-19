@@ -13,6 +13,7 @@ const COMMANDS = {
   doctor: 'Check node, pnpm, uv and docker',
   secrets: 'List secret names, or store one from stdin: sscorps secrets list | sscorps secrets set <NAME>',
   exec: 'Run a command with the secret store opened: sscorps exec -- pnpm run check',
+  stop: 'Stop the processes a previous `sscorps start` left running (for example after a crash)',
   audit: 'Verify the tamper-evident audit chain and print its head: sscorps audit verify',
 } as const;
 const ROLES: readonly HumanRole[] = ['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo'];
@@ -52,12 +53,16 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case 'start': {
-      const stop = await cmd.start(root, { ui: !argv.includes('--no-ui') });
+      const stop = await cmd.start(root, { ui: !argv.includes('--no-ui'), onFatal: (code) => process.exit(code) });
       const end = () => { stop(); process.exit(0); };
       process.on('SIGINT', end);
       process.on('SIGTERM', end);
       console.log('SSCorps is starting. Command Center: http://127.0.0.1:5173  (Ctrl+C stops everything)');
       return new Promise<number>(() => undefined);
+    }
+    case 'stop': {
+      console.log(`Stopped ${cmd.stopRecorded(root)} recorded process(es).`);
+      return 0;
     }
     case 'secrets': {
       if (argv[1] === 'list') { for (const n of cmd.listSecrets(root)) console.log(n); return 0; }
