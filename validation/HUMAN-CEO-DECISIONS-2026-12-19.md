@@ -20,7 +20,7 @@
 ### Not decided
 
 - The outbound licence for SSCorps itself (`CLO-005`–`007`).
-- The model provider and spend (`OQ-ARC-01`).
+- The model provider and spend (`OQ-ARC-04`; citation corrected 2026-12-19, it previously read `OQ-ARC-01`, which is the identity provider).
 - The secret store (`OQ-ARC-05`).
 - An identity provider.
 

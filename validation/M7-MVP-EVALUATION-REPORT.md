@@ -14,7 +14,7 @@ Sections 1–5 are the **maker's evidence**: tests the maker wrote and ran. Unde
 
 - Windows 10, Node 24.11.1, pnpm 10.28.2, uv 0.13.9, Docker 29.7.2.
 - PostgreSQL 17.12 with pgvector, local container, migrations 0001–0010. Database role passwords are generated per install (VER-P8-CISO-001).
-- **The model provider is the deterministic mock** (`runtime/src/sscorps_runtime/provider.py`). No real model was called. Quality, hallucination and cost numbers therefore measure the platform's controls (verifier, gateway, budget), **not a real model's behaviour**. Real-model evaluation is `CANNOT_VERIFY` until a provider is approved (`OQ-ARC-01`) and the Human CEO authorises spend.
+- **The model provider is the deterministic mock** (`runtime/src/sscorps_runtime/provider.py`). No real model was called. Quality, hallucination and cost numbers therefore measure the platform's controls (verifier, gateway, budget), **not a real model's behaviour**. Real-model evaluation is `CANNOT_VERIFY` until a provider is approved (`OQ-ARC-04`) and the Human CEO authorises spend.
 - Every effect runs against the local sandbox connector; nothing reached an external system.
 
 ## 2. Results against the Phase 8 test plan
@@ -83,7 +83,7 @@ Findings:
 
 - **Mock provider only.** Model quality, real hallucination rate, real latency and real cost are CANNOT_VERIFY.
 - **No real personal data (VER-P8-CLO-008).** The MVP may process no real personal data until a privacy data schema, redaction of personal data in telemetry and memory, and qualified legal counsel review exist. DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW.
-- **The budget overrun control is detective.** A call that costs more than its reservation is charged in full and recorded, and further calls are refused, but the money is already spent. Before any real provider is enabled, its adapter must cap max tokens so that cost ≤ reservation (VER-P8-CISO-004, still a precondition). Reservations are still a flat 0.05, so the guard refuses calls that would have fitted (39 of 40 under load). The load test is opt-in (`SSCORPS_BENCH=1`) and is not run by the gate or CI (VER-P8R2-004)..
+- **The budget overrun control is detective.** A call that costs more than its reservation is charged in full and recorded, and further calls are refused, but the money is already spent. Before any real provider is enabled, its adapter must cap max tokens so that cost ≤ reservation (VER-P8-CISO-004, still a precondition). Reservations are still a flat 0.05, so the guard refuses calls that would have fitted (39 of 40 under load). The load test is opt-in (`SSCORPS_BENCH=1`) and is not run by the gate or CI (VER-P8R2-004).
 - **Evidence binding is not truth.** The verifier proves a claim quotes the model output the gateway recorded, in the platform's own sentence. It does not prove the output is correct. Content correctness stays with the senior reviewer and the office gates.
 - **One `sec.binding_key` per database.** Per-tenant keys come with the vault decision (`OQ-ARC-05`).
 - **Process isolation is environment-level only.** On a developer machine every process runs as the same OS user and can read `.env`. Production needs separate service accounts and a secret store.

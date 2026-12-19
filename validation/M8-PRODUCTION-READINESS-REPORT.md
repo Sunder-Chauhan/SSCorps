@@ -54,7 +54,7 @@ Each item says who must act. "Code" items can be built in a later phase once aut
 
 | # | Gap | Owner |
 |---|---|---|
-| 1 | Choose a model provider and authorise spend (`OQ-ARC-01`). Until then every quality, hallucination and cost number is the mock's. | Human CEO |
+| 1 | Choose a model provider and authorise spend (`OQ-ARC-04`). Until then every quality, hallucination and cost number is the mock's. | Human CEO |
 | 2 | A real provider adapter must cap max tokens so cost ≤ reservation (VER-P8-CISO-004 precondition), and size reservations per model. | Code, then CISO |
 | 3 | Secret store and per-tenant binding keys (`OQ-ARC-05`). Separate OS service accounts per trust zone; today every process can read `.env`. | Human CEO + CISO |
 | 4 | Identity provider for humans (`OQ-ARC-01`). Local HMAC sessions are for development only. | Human CEO + CISO |
