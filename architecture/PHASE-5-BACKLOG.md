@@ -3,11 +3,35 @@
 **Document ID:** SSC-ARC-005  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Draft — proposed corrections, pending owner review and Human CEO acceptance  
+**Status:** Accepted as binding by Human CEO `Sunder-Chauhan` on 2026-12-18 (decision D4 of `SSC-VAL-M3-001`)  
 **Source:** [Final Independent Review](../validation/PHASE-2-4-FINAL-REVIEW-REPORT.md) (`SSC-VAL-P24-004`), findings `VER-P34F-003`–`009`; [M3 Fix Verification](../validation/M3-FIX-VERIFICATION-REPORT.md) (`SSC-VAL-P24-005`), findings `VER-P34M-003`–`008`; [M3 Blocker Re-Verification](../validation/M3-BLOCKER-REVERIFICATION.md) (`SSC-VAL-P24-006`), findings `VER-P34V-001`–`005`  
 **Stance:** Maker proposal. Every item stays **open** until its correction is made, its tests exist and an independent verifier (fresh context) confirms it is closed. No item is waived by being listed here.
 
 ---
+
+## 0. Status (2026-12-18, updated after `SSC-VAL-P5-001`)
+
+Maker status only. Nothing here is closed until an independent verifier records it.
+
+| Item | Document fix | Tests (maker, passing locally) | Independently verified |
+|---|---|---|---|
+| `B5-01` emergency-stop row | Done (`SSC-ARC-001` §17.3, 22 rows) | PDP and engine: `engine.test.ts` (B5-06 test covers global stop lift) | No |
+| `B5-02` ledger name/status | Done (`SSC-ARC-001` §12.2, `SSC-ARC-004` §2) | (1) schema enum test, (3) grant test: done (`packages/db/src/security.test.ts`). (2) transition property test: done (`engine.test.ts`) | No |
+| `B5-03` lease expiry during effects | Done (`SSC-ARC-003` `ClaimTask` mode, `SSC-ARC-004` §4.2, `SSC-ARC-001` §9.1/§19.2, identity runbook) | Done: expired lease keeps `EXECUTING_EFFECTS`/`RECONCILING` (`engine.test.ts`); crash + resume (`e2e.test.ts`) | No |
+| `B5-04` employee vs spec lifecycle | Done (`SSC-ARC-001` §9.1) | Attempt records spec version: done (`engine.test.ts`); spec registry versioning: Phase 7 | No |
+| `B5-05` `StepCompleted` / single catalogue | Done (`SSC-ARC-003` §2.1) | (2) contract: envelope schema lists it and types are generated (`pnpm contracts:check`). (1) docs event-name check: open | No |
+| `B5-06` AI resume of human pause | Done | Contract tests in TS and Python (`allowedTransition` with `pausedByKind`); PDP end-to-end: done (`engine.test.ts`) | No |
+| `B5-07` hybrid site boundary | Done (`SSC-ARC-001` §4.3, `RB-02` step 3a) | Run on the first hybrid site (`CANNOT_VERIFY` until one exists) | No |
+| `B5-08` / `B5-17` pre-hold state | Done (`hold_task`) | Mapping tests done; overlapping-hold and dispatched-hold tests: done (`engine.test.ts`) | No |
+| `B5-09` atomic dispatch re-check | Done (`SSC-ARC-001` §12.3; `exec.begin_dispatch()`) | Concurrency test: done (`engine.test.ts`) | No |
+| `B5-10` human-only retry | Done | Contract test (FAILED→READY human only) done; retry refused after dispatch: done (`engine.test.ts`) | No |
+| `B5-11` timeouts keep effect states | Done (`SSC-ARC-001` §11.3) | Lease-expiry injection: done (`engine.test.ts`); step-timeout injection: open | No |
+| `B5-12` function hardening | Done (migration 0003) | Done: definer ownership, pinned `search_path`, no PUBLIC `EXECUTE`, result functions refused to other roles | No |
+| `B5-13` per-table grants, trusted records | Done (`SSC-ARC-004` §3.4a) | Done after `VER-P6-004/005`: worker cannot write task state, assurance, ledger, audit, outbox or idempotency results (`security.test.ts`). Was wrongly marked done before migration 0008. | No |
+| `B5-14` `NOT_COMMITTED` → `FAILED` | Done (`SSC-ARC-001` §11.2/§12.2) | Contract test (`RECONCILING→FAILED` human only) done; end-to-end: done (`engine.test.ts`) | No |
+| `B5-15` `RB-13` restore step | Done | Restore drill (Phase 8) | No |
+| `B5-16` `PLANNED` mapping | Done | Table-driven mapping test done (TS + Python parity) | No |
+| `B5-18` human resolution needs step-up | Done (migration 0003) | Done: AI principal and stale step-up refused | No |
 
 ## 1. Rules for This Backlog
 

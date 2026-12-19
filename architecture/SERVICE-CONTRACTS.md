@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-ARC-003  
 **Version:** 1.0  
-**Status:** Draft *(Conceptual contracts; pending independent verification and `M3` approval)*  
+**Status:** Approved *(Conceptual contracts; Human CEO `M3` approval 2026-12-18 (`SSC-VAL-M3-001`), D2)*  
 **Parent:** [TECHNICAL-ARCHITECTURE.md](../TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`)
 
 These are **conceptual** contracts: field names, meaning, invariants and errors. Concrete JSON Schema files, generated Zod/Pydantic types and API routes are Phase 5–6 deliverables (`ADR-ARC-014`). Types: `uuid`, `ts` (UTC RFC 3339), `digest` (`sha256:<hex>`), `money` (`{amount: decimal string, currency: ISO 4217}`).
@@ -40,11 +40,17 @@ These are **conceptual** contracts: field names, meaning, invariants and errors.
 
 ### 2.1 Message Types and Payloads
 
+This table is the **single event catalogue** for SSCorps (B5-05); other documents link here instead of listing event types. Machine-readable source: `packages/contracts/schemas/envelope.schema.json`.
+
 | Type | Key payload fields | Emitted by → consumed by |
 |---|---|---|
 | `TaskAssigned` | `task_spec_ref`, `assignee_employee_id`, `role_class`, `deadline` | Scheduler → employee |
 | `TaskAccepted` | `attempt_id`, `lease_expires_at` | Employee → scheduler |
 | `ProgressReported` | `step_seq`, `summary` *(agent-reported)*, `percent?` | Employee → AI CEO / Command Center |
+| `StepCompleted` | `attempt_id`, `step_seq`, `checkpoint_id`, `output_refs[]` | Runtime → AI CEO / Command Center (platform-recorded telemetry, B5-05) |
+| `TaskStateChanged` | `from`, `to`, `guard`, `actor` | Control Plane → Command Center, audit (telemetry; the control plane is the sole task-state writer) |
+| `ModelCallCompleted` | `model_id`, `input_tokens`, `output_tokens`, `cost`, `latency_ms`, `output_digest`, `output` | Model Gateway → verifier evidence, finops (telemetry) |
+| `PlanProposed` | `directive_id`, `plan_digest`, `tasks[]` | AI CEO → human approval queue |
 | `ClarificationRequested` | `question`, `blocking: bool`, `options[]` | Employee → owner / human queue |
 | `ArtifactSubmitted` | `artifact_id`, `artifact_digest`, `evidence_refs[]`, `claim_map_ref?`, `proposed_effects[]` (type, target, full content — covered by the digest), `open_risks[]`, `untested_scope[]` | Maker → scheduler |
 | `ReviewRequested` / `ReviewVerdict` | `artifact_digest`; verdict `{decision: pass\|changes_requested, findings[]}` | Scheduler ↔ senior reviewer |
@@ -78,7 +84,9 @@ Commands are POST operations evaluated by the PDP; all return `{command_id, stat
 | `ReactivateEmployee` | Same approver as registration for that spec's tier | |
 | `AssignModelClass` / `AssignTool{employee_id, tool_id}` | Within the approved spec: `human_admin`. Outside the spec: treated as `ChangeEmployeeSpec` | New tools need a `CISO` (+`CLO`) tool approval record (`RB-07`). |
 | `SetBudget{scope, limit, soft_threshold}` | `human_ceo` (Tier 4 for increases) | |
-| `PauseTask` / `ResumeTask` / `CancelTask` / `ReassignTask` | `human_admin` / owning executive approval queue | Cancel/reassign need typed confirmation. |
+| `PauseTask` / `CancelTask` | `human_admin` / `human_ceo` / owning executive (AI or human) | Cancel needs typed confirmation. Every pause records `paused_by {kind, id}`. |
+| `ResumeTask` | A pause placed by a **human** or an emergency stop: a human of the pausing role level or above, or `human_ceo` — never an AI. A pause placed by an AI executive for its own scope: that executive or a human. **Never** valid from `FAILED` (use `RetryTask`) | PDP checks `paused_by`; refused with `DENIED`. |
+| `ReassignTask` | Human only when the task is `FAILED`, `ON_HOLD` or human-paused; otherwise `human_admin` or the owning executive | Typed confirmation; never moves a task out of `EXECUTING_EFFECTS`/`RECONCILING`. |
 | `ActivateEmergencyStop{scope, reason}` / `DeactivateEmergencyStop` | `human_ceo`, `human_admin`, `CISO` office | Deactivation of a global stop: `human_ceo` only. |
 | `RevokeCredential{credential_ref}` / `DisableIntegration{integration_id}` | `human_admin` / `CISO` | |
 
@@ -107,7 +115,7 @@ Queries (GET) return projections with an `observed` vs `agent_reported` split an
 
 ### 4.4 Durable Execution Engine
 
-- `ClaimTask{worker_id, eligible_roles[], departments[]} → {task, attempt_id, lease_expires_at} | NONE`.
+- `ClaimTask{worker_id, eligible_roles[], departments[], mode: work | effects} → {task, attempt_id, lease_expires_at} | NONE`. `work` claims `READY` tasks. `effects` claims only `EXECUTING_EFFECTS` tasks, is served only to workers whose role allows effect execution, and every dispatch still passes the gateway re-check. `RECONCILING` tasks are never claimed (B5-03). An expired lease or a revoked workload identity returns a task to `READY` **unless** it is in `EXECUTING_EFFECTS` or `RECONCILING`, which it keeps.
 - `Heartbeat{attempt_id} → lease_expires_at | LEASE_LOST`.
 - `CommitStep{attempt_id, step_seq, state_json, state_schema_version, output_refs[], pinned_knowledge[]} → checkpoint_id` (atomic with events + outbox).
 - `RecordSideEffectIntent{attempt_id, step_seq, effect_type, target, idempotency_key, artifact_digest} → side_effect_id` — refused unless the task is in `EXECUTING_EFFECTS` and passing review, independent verification, required assurance clearance and (Tier 4) human approval records all match `artifact_digest` (`APPROVAL_REQUIRED` / `DENIED`). The effect must appear verbatim in the approved artifact's proposed effects.
@@ -172,5 +180,6 @@ Each row realises a `SSC-KNW-001` §18 contract; inputs/outputs/permissions ther
 | `LEGAL_HOLD_ACTIVE` | Erasure or processing paused by `legal_hold` | No |
 | `NOT_FOUND` | Reconciliation lookup found no record at the destination (effect treated as not committed only after human confirmation) | No (human) |
 | `GATE_RECHECK_FAILED` | Gateway re-check at dispatch found state or digest records not matching | No (alert `CISO`) |
+| `INTERNAL_ERROR` | Unexpected server fault; details only in logs, never in the response | No (alert DevOps) |
 
 This table is the **single complete catalogue**; any code used in `SSC-ARC-001`, `SSC-ARC-004`, `SSC-KNW-001` §18 or the runbooks must appear here. Task/execution **states** (e.g. `FAILED`, `ON_HOLD`) are not error codes.

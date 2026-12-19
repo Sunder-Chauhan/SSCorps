@@ -65,7 +65,7 @@ Scheduled monthly Tier A restore test; semi-annual DR exercise; before major mig
 2. **Restore into an isolated environment first** (never over production directly): database from snapshot + WAL to target; object storage versions to matching point.
 3. **Integrity checks:** checksums, row counts per schema vs. last metrics, `exec.events` hash-chain verification, checkpoint SHA-256 verification, `RLS` enabled/forced on all tenant tables (`RB-04` static check).
 4. **Replay the Deletion Tombstone Log** across SQL rows, embeddings, object storage and `Mem0` so erased data does not return (`SSC-SEC-006` §1.3).
-5. **Reconcile external side effects:** for every side effect after the restore point, query the external system by idempotency key/reference; mark `COMMITTED` ones so they are not repeated; flag mismatches for humans (`SSC-SEC-009` §1.4).
+5. **Reconcile external side effects:** for every side effect after the restore point, query the external system by idempotency key/reference; record each result only through `ReconcileSideEffect` (the gateway writes the ledger) or, where a human decision is needed, `ResolveSideEffect` — **never by a direct database write**, so committed effects are not repeated; flag mismatches for humans (`SSC-SEC-009` §1.4).
 6. **Application smoke test:** synthetic directive end to end in an internal tenant; Command Center loads; approvals and holds intact.
 7. **Cut over** (real incident): keep agent activity paused, switch traffic, resume workers so executions continue from checkpoints.
 8. Record achieved RPO and RTO against Tier A/B targets (`SSC-SEC-009` §1.2).

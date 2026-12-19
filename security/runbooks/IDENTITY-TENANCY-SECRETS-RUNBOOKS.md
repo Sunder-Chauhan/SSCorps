@@ -35,7 +35,7 @@ Humans — `A`: `CISO`, `R`: `human_admin`. AI employees — `A`: `CHRO` + `AI C
 **Workload identity (process roles `worker` / `gateway` / `verifier`, incl. hybrid sites — `TM-16`)**
 1. Each process role at each site gets its own mTLS client certificate or cloud workload identity, issued by the `DevOps` office with `CISO` approval; never shared between roles or sites. Hybrid-site enrolment is a Tier 4 action (new trust boundary).
 2. Certificates are short-lived (target ≤ 30 days) and rotated automatically; vault policy grants secrets to `gateway` identities only.
-3. On compromise or site decommission: revoke the certificate at the control plane, revoke all capability tokens minted to that identity, expire its leases (tasks return to `READY`) and verify the next claim from it is rejected.
+3. On compromise or site decommission: revoke the certificate at the control plane, revoke all capability tokens minted to that identity, expire its leases (tasks return to `READY`, except tasks in `EXECUTING_EFFECTS` or `RECONCILING`, which keep their state) and verify the next claim from it is rejected.
 4. Evidence: issuance/revocation records, a failed-claim test after revocation, and the vault policy diff.
 
 **AI employee suspension**

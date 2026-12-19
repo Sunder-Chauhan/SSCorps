@@ -84,3 +84,12 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Python tool caches
+.ruff_cache/
+.mypy_cache/
+
+# Local runtime state (sandbox effects, pilot data)
+.sscorps/
+# Agent worktrees (local only)
+.claude/worktrees/

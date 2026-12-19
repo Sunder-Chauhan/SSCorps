@@ -1,0 +1,203 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sscorps.local/schemas/envelope.schema.json",
+  "title": "Message envelope (SSC-ARC-003 §2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message_id",
+    "message_type",
+    "schema_version",
+    "correlation_id",
+    "sender",
+    "recipient",
+    "payload",
+    "evidence_refs",
+    "idempotency_key",
+    "created_at"
+  ],
+  "properties": {
+    "message_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "message_type": {
+      "enum": [
+        "TaskAssigned",
+        "TaskAccepted",
+        "ProgressReported",
+        "StepCompleted",
+        "ClarificationRequested",
+        "ArtifactSubmitted",
+        "ReviewRequested",
+        "ReviewVerdict",
+        "VerificationRequested",
+        "VerificationVerdict",
+        "EscalationRaised",
+        "ApprovalRequested",
+        "ApprovalDecided",
+        "HoldPlaced",
+        "HoldReleased",
+        "CancelRequested",
+        "PauseRequested",
+        "ResumeRequested",
+        "EmergencyStopActivated",
+        "ConsentRecorded",
+        "ExecutionResumed",
+        "TaskStateChanged",
+        "ModelCallCompleted",
+        "PlanProposed"
+      ]
+    },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "tenant_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "project_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "directive_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "task_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "causation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "human",
+            "employee",
+            "system"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "spec_version": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "recipient": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "employee",
+            "role",
+            "department",
+            "human_queue",
+            "system"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      }
+    },
+    "payload": {
+      "type": "object"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "event",
+              "artifact",
+              "tool_call",
+              "knowledge"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 200
+    },
+    "capability_token_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "message_type": {
+            "const": "EmergencyStopActivated"
+          }
+        }
+      },
+      "then": {},
+      "else": {
+        "properties": {
+          "tenant_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tenant_id",
+          "project_id"
+        ]
+      }
+    }
+  ]
+}

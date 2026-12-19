@@ -71,6 +71,7 @@ Each release candidate (`RB-10`); any change to network policy, DB roles, token 
 1. **Z0→Z1:** confirm no secret, provider key or DB credential is present in the built frontend bundle (bundle secret scan); CSP and security headers present (`SEC-UNI-32`).
 2. **Z1:** confirm Tier 4 commands require step-up auth and produce digest-bound approval records.
 3. **Z2a/Z2b:** from a `worker` container, attempt direct connections to model provider hosts, tool destinations, arbitrary internet hosts, the vault and the cloud metadata endpoint — all must fail; only the gateway service, control plane, PostgreSQL, the OTel collector and object storage (via pre-signed task-scoped URLs) are reachable. From a `gateway` container, confirm egress is limited to registered model/tool destinations. Confirm the `worker` identity is denied every vault read.
+3a. **Hybrid site (B5-07):** from the site, only outbound connections to the control plane, the PostgreSQL proxy, the OTel collector and object storage succeed; every inbound connection to the site is refused. Revoking the site certificate stops all claims from the site.
 4. **Z2a→Z5:** connect as `sscorps_runtime` without `SET LOCAL` context → zero rows from tenant tables; confirm no `BYPASSRLS`, no table ownership.
 5. **Z3:** confirm verifier role cannot read `exec.checkpoints` of the maker attempt or working-memory tables.
 6. **Z4:** run sandbox network and filesystem escape checks in the isolated test environment.

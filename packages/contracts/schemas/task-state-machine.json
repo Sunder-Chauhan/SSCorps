@@ -1,0 +1,239 @@
+{
+  "$comment": "Single source of the task state machine (SSC-ARC-001 §11.2). Loaded by the TypeScript control plane and the Python runtime. 'actor' is who may cause the transition: system = deterministic engine/scheduler, human = authenticated human only, any = human or AI principal permitted by the PDP.",
+  "version": "1.1.0",
+  "states": [
+    "PLANNED",
+    "READY",
+    "RUNNING",
+    "WAITING_DEPENDENCY",
+    "WAITING_APPROVAL",
+    "PAUSED",
+    "SUBMITTED",
+    "IN_REVIEW",
+    "IN_VERIFICATION",
+    "AWAITING_HUMAN",
+    "EXECUTING_EFFECTS",
+    "RECONCILING",
+    "ON_HOLD",
+    "FAILED",
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "terminal": [
+    "COMPLETED",
+    "CANCELLED"
+  ],
+  "effectStates": [
+    "EXECUTING_EFFECTS",
+    "RECONCILING"
+  ],
+  "transitions": [
+    {
+      "from": "PLANNED",
+      "to": "READY",
+      "actor": "system",
+      "guard": "plan_approved_and_dependencies_met"
+    },
+    {
+      "from": "READY",
+      "to": "RUNNING",
+      "actor": "system",
+      "guard": "claimed_with_lease"
+    },
+    {
+      "from": "RUNNING",
+      "to": "WAITING_DEPENDENCY",
+      "actor": "system"
+    },
+    {
+      "from": "RUNNING",
+      "to": "WAITING_APPROVAL",
+      "actor": "system",
+      "guard": "budget_scope_or_tool_request"
+    },
+    {
+      "from": "RUNNING",
+      "to": "PAUSED",
+      "actor": "any",
+      "guard": "pause_or_emergency_stop"
+    },
+    {
+      "from": "READY",
+      "to": "PAUSED",
+      "actor": "any",
+      "guard": "pause_or_emergency_stop"
+    },
+    {
+      "from": "RUNNING",
+      "to": "SUBMITTED",
+      "actor": "system",
+      "guard": "artifact_submitted"
+    },
+    {
+      "from": "RUNNING",
+      "to": "READY",
+      "actor": "system",
+      "guard": "lease_lost_or_retryable_failure"
+    },
+    {
+      "from": "RUNNING",
+      "to": "FAILED",
+      "actor": "system",
+      "guard": "retries_exhausted"
+    },
+    {
+      "from": "WAITING_DEPENDENCY",
+      "to": "READY",
+      "actor": "system"
+    },
+    {
+      "from": "WAITING_APPROVAL",
+      "to": "READY",
+      "actor": "human",
+      "guard": "request_approved"
+    },
+    {
+      "from": "PAUSED",
+      "to": "READY",
+      "actor": "any",
+      "guard": "resume_authority_matches_paused_by"
+    },
+    {
+      "from": "SUBMITTED",
+      "to": "IN_REVIEW",
+      "actor": "system",
+      "guard": "senior_reviewer_assigned"
+    },
+    {
+      "from": "IN_REVIEW",
+      "to": "READY",
+      "actor": "any",
+      "guard": "changes_requested_by_reviewer"
+    },
+    {
+      "from": "IN_REVIEW",
+      "to": "IN_VERIFICATION",
+      "actor": "any",
+      "guard": "review_passed_by_non_maker"
+    },
+    {
+      "from": "IN_VERIFICATION",
+      "to": "READY",
+      "actor": "system",
+      "guard": "verification_failed"
+    },
+    {
+      "from": "IN_VERIFICATION",
+      "to": "AWAITING_HUMAN",
+      "actor": "system",
+      "guard": "verified_cleared_tier4_required"
+    },
+    {
+      "from": "IN_VERIFICATION",
+      "to": "EXECUTING_EFFECTS",
+      "actor": "system",
+      "guard": "verified_cleared_effects_below_tier4"
+    },
+    {
+      "from": "IN_VERIFICATION",
+      "to": "COMPLETED",
+      "actor": "system",
+      "guard": "verified_cleared_no_effects"
+    },
+    {
+      "from": "AWAITING_HUMAN",
+      "to": "EXECUTING_EFFECTS",
+      "actor": "human",
+      "guard": "human_approved_digest_effects_pending"
+    },
+    {
+      "from": "AWAITING_HUMAN",
+      "to": "COMPLETED",
+      "actor": "human",
+      "guard": "human_approved_digest_no_effects"
+    },
+    {
+      "from": "AWAITING_HUMAN",
+      "to": "READY",
+      "actor": "human",
+      "guard": "human_requested_changes"
+    },
+    {
+      "from": "EXECUTING_EFFECTS",
+      "to": "COMPLETED",
+      "actor": "system",
+      "guard": "all_effects_settled"
+    },
+    {
+      "from": "EXECUTING_EFFECTS",
+      "to": "RECONCILING",
+      "actor": "system",
+      "guard": "effect_unknown_or_not_found"
+    },
+    {
+      "from": "EXECUTING_EFFECTS",
+      "to": "FAILED",
+      "actor": "system",
+      "guard": "effect_definitively_failed"
+    },
+    {
+      "from": "EXECUTING_EFFECTS",
+      "to": "EXECUTING_EFFECTS",
+      "actor": "system",
+      "guard": "lease_lost_resume_in_place"
+    },
+    {
+      "from": "RECONCILING",
+      "to": "EXECUTING_EFFECTS",
+      "actor": "human",
+      "guard": "human_resolved_effects_remaining"
+    },
+    {
+      "from": "RECONCILING",
+      "to": "COMPLETED",
+      "actor": "human",
+      "guard": "human_resolved_all_settled"
+    },
+    {
+      "from": "RECONCILING",
+      "to": "FAILED",
+      "actor": "human",
+      "guard": "human_resolved_not_committed"
+    },
+    {
+      "from": "FAILED",
+      "to": "READY",
+      "actor": "human",
+      "guard": "retry_and_no_effect_ever_dispatched"
+    }
+  ],
+  "holdReleaseMapping": {
+    "PLANNED": "PLANNED",
+    "READY": "READY",
+    "RUNNING": "READY",
+    "WAITING_DEPENDENCY": "WAITING_DEPENDENCY",
+    "WAITING_APPROVAL": "WAITING_APPROVAL",
+    "PAUSED": "PAUSED",
+    "SUBMITTED": "IN_REVIEW",
+    "IN_REVIEW": "IN_REVIEW",
+    "IN_VERIFICATION": "IN_REVIEW",
+    "AWAITING_HUMAN": "IN_REVIEW",
+    "EXECUTING_EFFECTS": "EXECUTING_EFFECTS",
+    "RECONCILING": "RECONCILING",
+    "FAILED": "FAILED"
+  },
+  "rules": {
+    "holdFromAnyNonTerminal": true,
+    "holdReleaseActor": "human",
+    "cancelFromAnyNonTerminal": true,
+    "noReturnAfterDispatch": [
+      "READY",
+      "RUNNING",
+      "IN_REVIEW"
+    ],
+    "resumeRequiresHumanWhenPausedBy": [
+      "human",
+      "system"
+    ]
+  }
+}

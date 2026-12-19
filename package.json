@@ -1,0 +1,46 @@
+{
+  "name": "sscorps",
+  "private": true,
+  "description": "SSCorps — human-governed, AI-operated Company OS (control plane, Command Center, contracts, CLI).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --parallel run typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "knip": "knip",
+    "dup": "jscpd",
+    "cycles": "madge --circular --extensions ts,tsx apps packages",
+    "docs:check": "node tools/check-docs.mjs .",
+    "licences": "node tools/check-licences.mjs",
+    "db:up": "docker compose --env-file .env -f deploy/compose.yaml up -d postgres",
+    "db:down": "docker compose --env-file .env -f deploy/compose.yaml down",
+    "db:migrate": "node --env-file-if-exists=.env packages/db/src/migrate.ts",
+    "db:dev-roles": "node --env-file-if-exists=.env packages/db/src/dev-roles.ts",
+    "db:setup": "pnpm db:up && pnpm db:migrate && pnpm db:dev-roles",
+    "test:runtime": "uv run --project runtime pytest runtime/tests -q",
+    "lint:runtime": "uv run --project runtime ruff check runtime",
+    "secrets": "node tools/scan-secrets.mjs",
+    "check": "pnpm docs:check && pnpm secrets && pnpm contracts:check && pnpm licences && pnpm typecheck && pnpm lint && pnpm lint:runtime && pnpm cycles && pnpm dup && pnpm knip && pnpm test && pnpm test:runtime",
+    "contracts:gen": "node tools/gen-contracts.mjs",
+    "contracts:check": "node tools/gen-contracts.mjs --check",
+    "sscorps": "node packages/cli/src/cli.ts",
+    "bench:pgvector": "node --env-file-if-exists=.env packages/db/src/bench-pgvector.ts",
+    "bench:hallucination": "uv run --project runtime python runtime/tests/test_hallucination_bench.py"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "eslint": "10.17.0",
+    "jscpd": "5.4.4",
+    "knip": "6.56.2",
+    "madge": "8.0.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

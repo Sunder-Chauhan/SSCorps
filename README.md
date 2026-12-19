@@ -12,9 +12,20 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 
 ## Current Project Stage
 
-- **Active Phase:** Phases 3–4 — Technical Architecture and Operational Runbooks *(authored; pending independent review, `M3` approval and Human CEO decision)*
-- **Repository Status:** Phase 0 (`M1`), Phase 1 (`M2`, [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)), Security Assurance Foundation ([PR #2](https://github.com/Sunder-Chauhan/SSCorps/pull/2), `929ea59`) and Phase 2 ([PR #3](https://github.com/Sunder-Chauhan/SSCorps/pull/3), `84220f7`) merged to `main`. `M3` (Phase 2 + Phase 3) is not yet approved.
-- **No external runtime packages or dependencies are installed inside the `SSCorps` repository.** (Certain developer plugins/CLIs such as `sellbird`, `astryx`, `21st-dev`, `hairline`, `hallmark`, and `unslop` exist only in the host workstation's user-global IDE plugin directory, outside `SSCorps`.)
+- **Active Phase:** Phase 5 onward — code build-out (Phases 5–9). `M3` (Phases 2–4) approved by the Human CEO on 2026-12-18 ([M3 Decision Package](validation/M3-DECISION-PACKAGE.md)). `M4`–`M8` are built continuously and each is marked only *ready for Human CEO approval*; none is approved until the Human CEO records it.
+- **Repository Status:** Phase 0 (`M1`), Phase 1 (`M2`, [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)), Security Assurance Foundation ([PR #2](https://github.com/Sunder-Chauhan/SSCorps/pull/2)), Phase 2 ([PR #3](https://github.com/Sunder-Chauhan/SSCorps/pull/3)) and Phases 3–4 ([PR #4](https://github.com/Sunder-Chauhan/SSCorps/pull/4)) merged to `main`.
+- **Dependencies:** pinned and licence-checked in the [Dependency & Licence Register (`SSC-ARC-006`)](architecture/DEPENDENCY-REGISTER.md). Nothing is published, deployed or connected to external services.
+
+### Developer quick start (local only)
+
+Requires Node 24+, pnpm 10, `uv` and Docker.
+
+```bash
+pnpm install && uv sync --project runtime
+cp .env.example .env          # local development values only
+pnpm db:setup                 # start PostgreSQL + pgvector, migrate, enable local role logins
+pnpm run check                # every quality gate: docs, secrets, licences, types, lint, cycles, duplication, unused code, tests
+```
 
 ---
 
@@ -54,8 +65,14 @@ Rather than treating AI as an ad-hoc prompt assistant, SSCorps encodes instituti
 ### Validation Reports (`validation/`)
 - [Phase 2 Closeout (`SSC-VAL-P2-001`)](validation/PHASE-2-CLOSEOUT-REPORT.md) · [Phases 2–4 Independent Verification (`SSC-VAL-P24-001`)](validation/PHASE-2-4-INDEPENDENT-VERIFICATION.md)  · [Remediation Record (`SSC-VAL-P24-002`)](validation/PHASE-2-4-REMEDIATION-RECORD.md)  · [M3 Decision Package (`SSC-VAL-M3-001`)](validation/M3-DECISION-PACKAGE.md) · [Phase 5 Backlog (`SSC-ARC-005`)](architecture/PHASE-5-BACKLOG.md)
 
+### Phase 5 — Code Foundation
+- [Dependency & Licence Register (`SSC-ARC-006`)](architecture/DEPENDENCY-REGISTER.md) · [IDE & AI Tool Adapters (`SSC-INT-001`)](integrations/ide/README.md) · [Skills (`SSC-SKL-001`)](skills/README.md) · [Templates (`SSC-TPL-001`)](templates/README.md) · [Evaluations (`SSC-EVL-001`)](evals/README.md)
+- [Phase 6 Implementation Record (`SSC-ARC-007`)](architecture/PHASE-6-IMPLEMENTATION.md): AI CEO orchestrator, task engine, worker, gateway, verifier and memory (maker draft, `M5` not approved).
+- [Phase 7 Command Center Record (`SSC-ARC-008`)](architecture/PHASE-7-COMMAND-CENTER.md): approvals, holds, SOC, audit, budget, AI CEO chat, emergency stop (maker draft, `M6` not approved).
+- Code: `apps/control-plane`, `apps/command-center`, `packages/{contracts,db,adapters,cli}`, `runtime/` (Python worker/gateway/verifier), `deploy/compose.yaml`, `.github/workflows/ci.yml`.
+
 ### Working Rules for AI Sessions
-- [CLAUDE.md](CLAUDE.md) — Permanent governance, Git restrictions, binding architecture decisions and token-efficient working style for Claude Code sessions.
+- [CLAUDE.md](CLAUDE.md) — Permanent governance, Git restrictions, binding architecture decisions and token-efficient working style for Claude Code sessions. [AGENTS.md](AGENTS.md) and [GEMINI.md](GEMINI.md) point other tools to it.
 
 ---
 

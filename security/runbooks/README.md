@@ -2,7 +2,7 @@
 
 **Document ID:** SSC-SEC-RB-000  
 **Version:** 1.0  
-**Status:** Draft *(Phase 4; maker-authored, pending independent `CISO`/`CLO`/`CQO` verification and Human CEO approval)*  
+**Status:** Approved with conditions *(Phase 4; Human CEO approval 2026-12-18, D3 of `SSC-VAL-M3-001`; residual risks in its §4)*  
 **Extends:** [Security Assurance Framework](../README.md) (`SSC-SEC-000`–`010`) — these runbooks apply those standards to the Company OS defined in [TECHNICAL-ARCHITECTURE.md](../../TECHNICAL-ARCHITECTURE.md) (`SSC-ARC-001`). They do **not** restate the standards; where a rule already exists, the runbook links to it.
 
 ---

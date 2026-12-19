@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sscorps.local/schemas/capability-token.schema.json",
+  "title": "Capability token claims (SSC-ARC-003 §4.1, ADR-ARC-007)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["token_id", "iss", "aud", "sub", "spec_version", "task_id", "attempt_id", "tenant_id", "project_ids", "purposes", "department_id", "ai_tier", "allowed_tools", "allowed_model_classes", "budget_reservation_id", "data_classification_ceiling", "residency_policy", "iat", "exp"],
+  "properties": {
+    "token_id": { "type": "string", "format": "uuid" },
+    "iss": { "const": "control-plane" },
+    "aud": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["model-gateway", "tool-gateway", "db-session"] } },
+    "sub": { "type": "string", "minLength": 1, "maxLength": 200, "description": "employee_id" },
+    "spec_version": { "type": "integer", "minimum": 1 },
+    "task_id": { "type": "string", "format": "uuid" },
+    "attempt_id": { "type": "string", "format": "uuid" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "project_ids": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "format": "uuid" } },
+    "purposes": { "type": "array", "minItems": 0, "maxItems": 4, "uniqueItems": true, "items": { "enum": ["plan", "step", "review", "chat"] }, "description": "Model-call purposes this token allows (VER-P6R-004)" },
+    "department_id": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "ai_tier": { "type": "integer", "minimum": 0, "maximum": 3 },
+    "allowed_tools": { "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1 } },
+    "allowed_model_classes": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1 } },
+    "budget_reservation_id": { "type": "string", "format": "uuid" },
+    "data_classification_ceiling": { "enum": ["public", "internal", "confidential", "restricted"] },
+    "residency_policy": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "iat": { "type": "integer", "minimum": 0 },
+    "exp": { "type": "integer", "minimum": 0, "description": "Must satisfy 0 < exp - iat <= 900 (checked in code: JSON Schema cannot compare fields)" }
+  }
+}

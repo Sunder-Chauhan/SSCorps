@@ -7,7 +7,7 @@
 | **Document ID** | `SSC-ARC-001` |
 | **Version** | `1.0` |
 | **Phase** | Phase 3 — Complete Technical Architecture (`M3` with `SSC-KNW-001`) |
-| **Status** | Draft Architecture Specification *(Maker-authored; pending independent `CQO`/`CISO`/`CLO` verification and Human CEO `M3` approval)* |
+| **Status** | **Approved** Architecture Specification *(Human CEO `M3` approval 2026-12-18 (`SSC-VAL-M3-001`), D2; independently verified `SSC-VAL-P24-001`–`006`)* |
 | **Base Commit** | `84220f7` (`main` after PR #3) |
 | **Executive Owners** | `CTO` (system & runtime) · `CDO` (data, memory, persistence) · `CAIO` (model gateway, agents, evaluation) |
 | **Independent Assurance** | `CISO` (trust boundaries, identity, sandbox) · `CLO` (licensing, residency) · `CQO` (verification, evidence) |
@@ -134,7 +134,18 @@ flowchart TB
         EXT["Tool destinations / SaaS"]
         IDP["OIDC IdP"]
     end
+    subgraph HYB["Hybrid operator site - own trust boundary, outbound-only mTLS"]
+        HWRK["Site worker\n(own workload identity)"]
+        HGW["Site gateway\n(own workload identity)"]
+        HVER["Site verifier (optional)"]
+    end
     UI -->|"session cookie, CSRF"| API
+    WRK -->|"ClaimTask / SubmitArtifact"| API
+    HWRK -->|"outbound mTLS only"| API
+    HWRK -->|"outbound mTLS via DB proxy"| PG
+    HWRK -->|"token"| HGW
+    HGW -->|"outbound mTLS only"| API
+    HVER -->|"outbound mTLS only"| API
     API --> PDP
     API --> APR
     API --> IDP
@@ -235,20 +246,27 @@ The AI CEO is a registered employee (`role_classification: orchestrator`, `AI-T2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> DRAFT
-    DRAFT --> PENDING_APPROVAL: Spec submitted (SSC-HR-001 schema)
-    PENDING_APPROVAL --> ACTIVE: CHRO + CISO review, Human CEO if Tier 3-4
-    PENDING_APPROVAL --> DRAFT: Changes requested
-    ACTIVE --> SUSPENDED: Human/CISO action, KPI breach, incident
-    SUSPENDED --> ACTIVE: Re-approval recorded
-    ACTIVE --> PENDING_APPROVAL: New spec version submitted (old version stays active)
-    ACTIVE --> RETIRED: Decommissioned
-    SUSPENDED --> RETIRED: Decommissioned
-    RETIRED --> [*]
+    state "Employee" as EMP {
+        [*] --> PROVISIONING
+        PROVISIONING --> ACTIVE: First spec version APPROVED
+        ACTIVE --> SUSPENDED: Human/CISO action, KPI breach, incident
+        SUSPENDED --> ACTIVE: Re-approval recorded
+        ACTIVE --> RETIRED: Decommissioned
+        SUSPENDED --> RETIRED: Decommissioned
+    }
+    state "Spec version" as SPEC {
+        [*] --> DRAFT
+        DRAFT --> PENDING_APPROVAL: Submitted (SSC-HR-001 schema)
+        PENDING_APPROVAL --> APPROVED: CHRO + CISO review, Human CEO if Tier 3-4
+        PENDING_APPROVAL --> REJECTED: Changes requested
+        APPROVED --> SUPERSEDED: Newer version approved
+    }
 ```
 
+- **Two state machines (B5-04).** The employee and its spec versions are separate. An employee always runs exactly one `APPROVED` spec version. Submitting or rejecting a new version never changes the employee's state; approval switches over atomically at the next lease boundary, and the previous version becomes `SUPERSEDED`. Tokens minted after switch-over carry only the new version's tools; earlier tokens expire, or are revoked when permissions shrank.
+
 - An employee **spec** (the `SSC-HR-001` §2 YAML) is versioned and immutable once approved; any change to `allowed_tools`, `authority_tier`, model assignment or memory scope creates a new version that needs approval again.
-- Suspension takes effect at the next lease check (≤ lease interval, default 30 s): running steps stop at the next checkpoint boundary, open capability tokens are revoked, queued tasks are returned to the scheduler.
+- Suspension takes effect at the next lease check (≤ lease interval, default 30 s): running steps stop at the next checkpoint boundary, open capability tokens are revoked, queued tasks are returned to the scheduler — **unless a task is in `EXECUTING_EFFECTS` or `RECONCILING`, in which case it keeps that state** (B5-03).
 
 ### 9.2 Execution Loop (one task attempt)
 
@@ -325,7 +343,7 @@ Agents never talk directly. All coordination is **typed, persisted messages** on
 
 - **Peer output is data.** A message payload from another agent is placed in the recipient's context inside a delimited untrusted-data frame and cannot grant tools, change tiers or approve anything (`SSC-SEC-005` §1.4).
 - **Sender identity is asserted by the gateway, not the payload.** The runtime stamps `sender` from the capability token; payload claims of identity are ignored.
-- **Message types:** `TaskAssigned`, `TaskAccepted`, `ProgressReported`, `ClarificationRequested`, `ArtifactSubmitted`, `ReviewRequested`, `ReviewVerdict`, `VerificationRequested`, `VerificationVerdict`, `EscalationRaised`, `ApprovalRequested`, `ApprovalDecided`, `HoldPlaced`, `HoldReleased`, `CancelRequested`, `PauseRequested`, `ResumeRequested`, `EmergencyStopActivated`.
+- **Message types:** the single event catalogue is `SSC-ARC-003` §2.1 (B5-05); this document does not list them separately.
 
 ### 11.2 Task State Machine
 
@@ -358,10 +376,12 @@ stateDiagram-v2
     EXECUTING_EFFECTS --> RECONCILING: Effect state UNKNOWN
     RECONCILING --> EXECUTING_EFFECTS: Human reconciled, remaining effects pending
     RECONCILING --> COMPLETED: Human reconciled, all effects settled
+    RECONCILING --> FAILED: Human resolved NOT_COMMITTED
     EXECUTING_EFFECTS --> FAILED: Effect definitively FAILED - no auto-retry
     EXECUTING_EFFECTS --> EXECUTING_EFFECTS: Lease lost - new attempt resumes here
     IN_VERIFICATION --> ON_HOLD: CISO / CLO / CQO hold (any non-terminal state)
-    ON_HOLD --> READY: Released (human), pre-hold state before SUBMITTED
+    ON_HOLD --> PLANNED: Released (human), pre-hold PLANNED
+    ON_HOLD --> READY: Released (human), pre-hold READY or RUNNING
     ON_HOLD --> IN_REVIEW: Released (human), pre-hold SUBMITTED/IN_REVIEW/IN_VERIFICATION/AWAITING_HUMAN - re-review
     ON_HOLD --> EXECUTING_EFFECTS: Released (human), pre-hold EXECUTING_EFFECTS - gateway re-check
     ON_HOLD --> RECONCILING: Released (human), pre-hold RECONCILING
@@ -377,14 +397,15 @@ stateDiagram-v2
 ```
 
 Rules not drawn as arrows (to keep the diagram readable):
-- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task's state at that moment is stored in `hold.pre_hold_state` (`SSC-ARC-004` §2). If several holds overlap, the earliest hold's `pre_hold_state` is kept, and release happens only when the **last** active hold is released. **Release (human-only) always restores exactly the recorded pre-hold state**, with these mappings:
+- **Holds:** any non-terminal state → `ON_HOLD` when a `CISO`/`CLO`/`CQO` hold is placed (a `RUNNING` attempt stops at its next checkpoint boundary first). The task's state at that moment is stored in `hold_task.pre_hold_state` (`SSC-ARC-004` §2). If several holds overlap, the earliest hold's `pre_hold_state` is kept, and release happens only when the **last** active hold is released. **Release (human-only) always restores exactly the recorded pre-hold state**, with these mappings:
+  - `PLANNED` → `PLANNED` (plan approval still required).
   - `READY` or `RUNNING` → `READY` (a new attempt resumes from its checkpoint).
   - `SUBMITTED`, `IN_REVIEW`, `IN_VERIFICATION` or `AWAITING_HUMAN` → `IN_REVIEW`. Senior review, verification, clearance and approvals are re-run; approvals already given stay valid only if the digest is unchanged and no hold finding touches them.
   - `EXECUTING_EFFECTS` → `EXECUTING_EFFECTS`; every remaining dispatch passes the gateway re-check (§12.3).
   - `RECONCILING`, `PAUSED`, `FAILED`, `WAITING_APPROVAL` and `WAITING_DEPENDENCY` → the same state. A released `FAILED` task stays `FAILED`, and a released `PAUSED` task stays `PAUSED` until its pausing authority resumes it.
   - `ON_HOLD` is never stored as a pre-hold state.
   - A release never moves a task that had any effect `DISPATCHED` or later back to `READY`, `RUNNING` or `IN_REVIEW`.
-  - The PDP refuses any release whose target differs from `pre_hold_state`.
+  - The PDP refuses any release whose target differs from the target **mapped** from `pre_hold_state` by this list.
   - A hold on an artifact, plan, project, employee or integration puts every affected non-terminal task on `ON_HOLD` by the same rules.
   - `FAILED → READY` is a human decision through `RetryTask`, allowed only when no effect of the task was ever dispatched; otherwise the task is `CANCELLED` and any retry is a new, separately approved task.
 - **Cancellation:** any non-terminal state → `CANCELLED` on `CancelTask` or rejection (human or owning executive per `SSC-GOV-002`). In `EXECUTING_EFFECTS`, already `COMMITTED` effects are not undone automatically; compensation needs its own approved task.
@@ -397,7 +418,7 @@ Rules not drawn as arrows (to keep the diagram readable):
 - **Queue:** `work.tasks` rows in `READY` with priority, `not_before`, required role class and department. Workers claim with `FOR UPDATE SKIP LOCKED`; `LISTEN/NOTIFY` wakes idle workers (`ADR-ARC-004`).
 - **Fairness and limits:** per-project and per-employee concurrency caps; per-provider rate budgets feed back into claim eligibility.
 - **Delegation:** an employee may request subtasks only by emitting a `PlanProposal` fragment; the AI CEO/owning executive accepts it and the scheduler creates the subtasks. No employee creates or assigns tasks for itself directly.
-- **Timeouts:** step timeout, attempt timeout and task deadline; expiry moves the task to `READY` (retry) or `FAILED` and raises an escalation.
+- **Timeouts:** step timeout, attempt timeout and task deadline; expiry moves the task to `READY` (retry) or `FAILED` and raises an escalation — **except** in `EXECUTING_EFFECTS` or `RECONCILING`, where the task keeps its state and only the escalation is raised (B5-11).
 - **Cancellation:** cooperative at the next checkpoint boundary; in-flight tool calls get a cancel signal; pending side-effect intents are marked `CANCELLED_BEFORE_COMMIT` or reconciled (§12.3).
 
 ---
@@ -421,14 +442,14 @@ Full entity model, relationships, `RLS` design and recovery algorithms are in [D
 | `exec.checkpoints` | JSON state snapshot per committed step (`schema_version`, `sha256`), pinned knowledge versions, model/tool call IDs. **JSON only — no `pickle` or language-native serialization** (`CVE-2025-68664`). |
 | `exec.events` | Append-only event log per stream (`stream_id`, `seq`), hash-chained (`prev_hash`), never updated or deleted by app roles. |
 | `exec.idempotency_keys` | Unique `(scope, key)` with stored result digest; a repeated request returns the stored result. |
-| `exec.side_effects` | Ledger of external effects: `INTENT_RECORDED → DISPATCHED → COMMITTED` or `FAILED` / `UNKNOWN` / `COMPENSATED`. |
+| `exec.side_effect` | Ledger of external effects (one name and one status set everywhere, B5-02): `INTENT_RECORDED → DISPATCHED → COMMITTED \| FAILED \| UNKNOWN`; `UNKNOWN → COMMITTED \| FAILED` (gateway reconcile or human resolution, `NOT_COMMITTED` = `FAILED`); `INTENT_RECORDED → CANCELLED_BEFORE_COMMIT`; `COMMITTED → COMPENSATED` only by a separately approved compensation task. No status returns to `INTENT_RECORDED`, and nothing reaches `COMMITTED` without `DISPATCHED`. |
 | `exec.outbox` | Rows written in the same transaction as state changes; relayed to SSE, notifications and telemetry at-least-once by sequence; consumers deduplicate by `message_id` (effectively once per consumer). |
 
 ### 12.3 External Side Effects & Recovery
 
 0. **External effects are never dispatched from `RUNNING`.** During `RUNNING` an employee may only *propose* effects: each proposed effect (type, target, full content, schedule) is part of the submitted artifact and therefore covered by its digest. Dispatch happens only in state `EXECUTING_EFFECTS`, which is reachable solely after senior review, a passing independent verification record, the required `CISO`/`CLO`/`CQO` assurance clearance **and** (for Tier 4) human approval — all bound to the **same** artifact digest. Internal writes (`write_internal` tools) are not external effects.
 1. Before any external effect (send, deploy, payment request, ticket creation, webhook) the step writes an `INTENT_RECORDED` row with an idempotency key **derived from task + step + effect**; the intent is written only through the SECURITY DEFINER function `exec.record_side_effect_intent()` (the `sscorps_runtime` role has no direct `INSERT`/`UPDATE` on `exec.side_effect`), which refuses it unless the task is in `EXECUTING_EFFECTS` and the verification, clearance and approval records match the current artifact digest.
-2. The Tool Gateway (Z2b) **re-checks** task state and the digest-bound verification, clearance and approval records itself before dispatch (it never trusts the worker's claim), then dispatches the effect passing the idempotency key to the external system where supported.
+2. The Tool Gateway (Z2b) **re-checks** task state and the digest-bound verification, clearance and approval records itself before dispatch (it never trusts the worker's claim), then dispatches the effect passing the idempotency key to the external system where supported. The re-check covers task state, the passing senior review, the passing independent verification, every required `CISO`/`CLO`/`CQO` clearance, the Tier 4 human approval where required, every active hold on the task or its project and every emergency stop — all bound to the current artifact digest — and it runs in **the same transaction** that marks the effect `DISPATCHED` (`exec.begin_dispatch()`, `FOR SHARE` on the task; hold placement takes `FOR UPDATE` on the task, so a hold and a dispatch are strictly ordered). An external-effect call without an intent id is refused (B5-09).
 3. The **gateway** (role `sscorps_gateway`, never the worker) records every automated outcome through `exec.record_side_effect_result()`: the dispatch result (`COMMITTED` with external reference, `FAILED` or `UNKNOWN`) **and** every `ReconcileSideEffect` result. Workers only receive the result read-only.
 3a. **Human reconciliation** (task in `RECONCILING`, or a `NOT_FOUND` lookup) is recorded only through the control-plane command `ResolveSideEffect{side_effect_id, outcome: COMMITTED | NOT_COMMITTED, external_ref?, evidence_ref, comment}`. It is decided by an authenticated human (the accountable human of the owning department, or `human_ceo`) with step-up auth. The control plane writes it through `exec.record_side_effect_resolution()` (role `sscorps_control`, sole `EXECUTE`), in the same transaction as an audit event. `NOT_FOUND` is never turned into `NOT_COMMITTED` automatically. A `NOT_COMMITTED` outcome does **not** re-send: any new attempt needs a new intent on a newly approved artifact digest.
 4. **After a crash**, a task already in `EXECUTING_EFFECTS` is resumed **in `EXECUTING_EFFECTS`** by a new attempt; it never returns to `READY`/`RUNNING`, so the maker pipeline is not re-run after effects were committed. `INTENT_RECORDED` effects may be dispatched only after the gateway re-check in step 2. For a side effect left in `DISPATCHED`/`UNKNOWN`, the runtime **does not resend**; it runs the integration's reconciliation query (look up by idempotency key / external reference). If the integration cannot be queried, the task goes to `RECONCILING` for a human; a definitively `FAILED` effect moves the task to `FAILED` (a retry is a new, separately approved task).
@@ -567,7 +588,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 | 3 | `AssuranceClearance` | Independent `CISO`/`CLO`/`CQO` office verifier (AI or human) per scope |
 | 4 | `HumanApproval` | Named human roles only, step-up auth; plus `CounselAttestation` where required |
 
-- **Approval policy table** (versioned data, read by the PDP) maps **every** `SSC-GOV-002` §2 row to its gates; this table is the initial content and must be kept row-for-row in sync with the matrix (a mismatch is a release blocker). Gates are listed in order; all records bind to the same subject digest. Where this table is stricter than the matrix (e.g. human-only hold release) the stricter rule applies.
+- **Approval policy table** (versioned data, read by the PDP) maps **every** `SSC-GOV-002` §2 row (22 rows) to its gates; this table is the initial content and must be kept row-for-row in sync with the matrix (a mismatch is a release blocker). Gates are listed in order; all records bind to the same subject digest. Where this table is stricter than the matrix (e.g. human-only hold release) the stricter rule applies.
 
 | `SSC-GOV-002` §2 activity | Required gate records |
 |---|---|
@@ -591,6 +612,7 @@ All 11 Phase 2 logical interfaces (`SSC-KNW-001` §18) are implemented as named 
 | Production deployment / DNS / destructive migration | `ExecutiveSignoff` (`CTO` + `COO`) + `AssuranceClearance` (`CISO` + `CQO` + `CLO`) → `HumanApproval` (`human_ceo` or authorized `human_admin`) |
 | Cross-project pattern promotion | `ExecutiveSignoff` (`CDO`) + `AssuranceClearance` (`CISO` + `CLO` + `CQO`); policy exception → `HumanApproval` (`human_admin`) |
 | AI employee creation, expansion, suspension | `ExecutiveSignoff` (`CHRO` + AI CEO) + `AssuranceClearance` (`CISO`); Tier 3–4 / privileged → `HumanApproval` (`human_ceo` only); suspension is a safety action (§9.1) |
+| Emergency company-wide stop / task kill | Activate: `human_ceo`, `human_admin` or `CISO` office (safety action, no prior approval). Lift global stop: `HumanApproval` (`human_ceo` only). Lift employee / integration / project stop: `HumanApproval` (`human_ceo` or authorized `human_admin`) |
 | Constitution / Authority Matrix amendment | `AssuranceClearance` (`CISO` + `CLO` + `CQO`) → `HumanApproval` (`human_ceo` only, ratification) |
 
 - **`CounselAttestation`** is recorded by a `human_admin` or `human_ceo` with a reference to qualified counsel's written sign-off (counsel are not system users); it never replaces the `HumanApproval`.
@@ -657,7 +679,7 @@ Environments (`dev`, `staging`, `prod`) are fully separated: different databases
 | Corrupt checkpoint | SHA-256 mismatch or schema failure | Execution stops with `INTEGRITY_FAILURE`; fall back to previous valid checkpoint only if no side effect committed after it; else human reconciliation. Security alert raised. |
 | Budget exhaustion | Reservation failure | Task `WAITING_APPROVAL` with budget request; nothing executes. |
 | Runaway agent loop | Step count / token / wall-clock caps per task | Task stopped, `SEV-2` signal (`SSC-SEC-008` "AI runaway spend/loop"). |
-| Network partition (hybrid) | Lease heartbeats fail | Worker abandons attempt after lease expiry; control plane reassigns. |
+| Network partition (hybrid) | Lease heartbeats fail | Worker abandons attempt after lease expiry; control plane reassigns — a task in `EXECUTING_EFFECTS` keeps that state and is claimed again only in `effects` mode; `RECONCILING` waits for a human (B5-03). |
 
 Recovery objectives follow `SSC-SEC-009` §1.2: Command Center and checkpoint state are **Tier A** (RPO ≤ 5–15 min, RTO ≤ 1–2 h); vector indexes Tier B.
 
