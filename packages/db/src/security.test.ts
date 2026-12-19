@@ -302,11 +302,41 @@ describe.skipIf(!hasDb)('database security', () => {
       });
       const rows = await withScope(control, scope(a), (c) => c.query('SELECT seq, prev_hash, source, actor_id FROM exec.events WHERE stream_id = $1 ORDER BY seq', [stream]));
       expect(rows.rows.map((r) => r.seq)).toEqual([1, 2, 3]);
-      expect(rows.rows.every((r) => r.source === 'claim' && r.actor_id === 'eng-maker-01')).toBe(true);
+      expect(rows.rows.map((r) => [r.source, r.actor_id])).toEqual([['claim', 'eng-maker-01'], ['claim', 'eng-maker-01'], ['claim', 'eng-maker-01']]);
       expect(rows.rows[0].prev_hash).toBe('0'.repeat(64));
       const ok = await withScope(control, scope(a), (c) => c.query('SELECT exec.verify_stream($1) AS broken', [stream]));
       expect(ok.rows[0].broken).toBeNull();
       await expect(owner.query(`UPDATE exec.events SET payload = '{"step":9}' WHERE stream_id = $1`, [stream])).rejects.toThrow(/insert-only/);
+    });
+
+    it('keys the chains: no application role can read the chain key (CISO-005)', async () => {
+      for (const pool of [control, runtime]) {
+        await expect(pool.query('SELECT key FROM sec.chain_key')).rejects.toThrow(/permission denied/);
+        await expect(pool.query(`SELECT sec.chain_hmac('[]'::jsonb)`)).rejects.toThrow(/permission denied/);
+      }
+    });
+
+    it('chains the audit log and records the writing role, whatever the writer claims (CISO-003)', async () => {
+      const subject = randomUUID();
+      await withScope(control, scope(a), (c) => c.query(
+        `INSERT INTO audit.audit_event (tenant_id, actor_kind, actor_id, action, subject_type, subject_id, decision, writer_role, seq, hash)
+         VALUES ($1, 'human', 'ceo', 'forged.approval', 'task', $2, 'approved', 'sscorps_definer', 1, 'forged')`, [a.tenantId, subject]));
+      const row = (await owner.query('SELECT writer_role, seq, hash FROM audit.audit_event WHERE subject_id = $1', [subject])).rows[0];
+      expect(row.writer_role).toBe('sscorps_control');
+      expect(row.hash).toMatch(/^[0-9a-f]{64}$/);
+      expect(Number(row.seq)).toBeGreaterThan(1);
+      expect((await owner.query('SELECT * FROM audit.verify_chain()')).rows[0].broken_seq).toBeNull();
+      // Even the owner, with the insert-only trigger switched off, cannot edit a row without the chain showing it.
+      const c = await owner.connect();
+      try {
+        await c.query('BEGIN');
+        await c.query('ALTER TABLE audit.audit_event DISABLE TRIGGER audit_insert_only');
+        await c.query(`UPDATE audit.audit_event SET actor_id = 'someone-else' WHERE subject_id = $1`, [subject]);
+        expect(Number((await c.query('SELECT * FROM audit.verify_chain()')).rows[0].broken_seq)).toBe(Number(row.seq));
+      } finally {
+        await c.query('ROLLBACK');
+        c.release();
+      }
     });
   });
 });

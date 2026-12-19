@@ -13,6 +13,7 @@ const COMMANDS = {
   doctor: 'Check node, pnpm, uv and docker',
   secrets: 'List secret names, or store one from stdin: sscorps secrets list | sscorps secrets set <NAME>',
   exec: 'Run a command with the secret store opened: sscorps exec -- pnpm run check',
+  audit: 'Verify the tamper-evident audit chain and print its head: sscorps audit verify',
 } as const;
 const ROLES: readonly HumanRole[] = ['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo'];
 
@@ -69,6 +70,13 @@ async function main(argv: string[]): Promise<number> {
       }
       console.error('usage: sscorps secrets list | sscorps secrets set <NAME>  (value on stdin)');
       return 2;
+    }
+    case 'audit': {
+      if (argv[1] !== 'verify') { console.error('usage: sscorps audit verify'); return 2; }
+      const r = await cmd.auditVerify(root);
+      console.log(r.ok ? `Audit chain intact. Head: seq ${r.headSeq} ${r.headHash}` : `AUDIT CHAIN BROKEN at seq ${r.brokenSeq}`);
+      if (r.ok) console.log('Record this head outside the database; the next head must extend it.');
+      return r.ok ? 0 : 1;
     }
     case 'exec': {
       const i = argv.indexOf('--');

@@ -244,6 +244,21 @@ export async function start(root: string, opts: { ui?: boolean } = {}): Promise<
 }
 
 /** `sscorps secrets list`: names only, never values. */
+/**
+ * Verify the audit chain (VER-P8-CISO-003) as the database owner, who sees every row. Prints the head so
+ * the operator can record it outside the database; a later head that does not extend a recorded one means
+ * the log was re-chained.
+ */
+export async function auditVerify(root: string): Promise<{ ok: boolean; brokenSeq: string | null; headSeq: string; headHash: string }> {
+  const owner = createPool(readEnv(root).SSCORPS_DATABASE_URL ?? '');
+  try {
+    const r = (await owner.query<{ broken_seq: string | null; head_seq: string; head_hash: string }>('SELECT * FROM audit.verify_chain()')).rows[0];
+    return { ok: r?.broken_seq === null, brokenSeq: r?.broken_seq ?? null, headSeq: r?.head_seq ?? '0', headHash: r?.head_hash ?? '' };
+  } finally {
+    await owner.end();
+  }
+}
+
 export function listSecrets(root: string): string[] {
   const env = readEnv(root);
   return Object.keys(env).filter(isSecretName).sort();

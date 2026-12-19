@@ -137,7 +137,9 @@ describe.skipIf(!hasDb)('end-to-end company flow (mock provider)', { timeout: 24
     expect((chat.body.reply as { source: string }).source).toBe('claim');
     expect((await h.call('POST', '/v1/emergency-stop', h.session('dev', ['developer']), { scope: 'global', stopped: false, reason: 'x' })).status).toBe(403);
     const soc = await h.call('GET', '/v1/soc', ceo);
-    expect((soc.body.rows as { decision: string; action: string }[]).some((r) => r.decision === 'denied' && r.action === 'POST /v1/emergency-stop')).toBe(true);
+    // PILOT-003: the refusal names the person refused, not the control plane.
+    const refused = (soc.body.rows as { decision: string; action: string; actor_kind: string; actor_id: string }[]).filter((r) => r.decision === 'denied' && r.action === 'POST /v1/emergency-stop');
+    expect(refused.some((r) => r.actor_kind === 'human' && r.actor_id === 'dev')).toBe(true);
     for (const path of ['/v1/usage', '/v1/budget', '/v1/events', '/v1/audit', '/v1/side-effects', '/v1/employees', '/v1/verifications']) {
       expect((await h.call('GET', path, ceo)).status, path).toBe(200);
     }
