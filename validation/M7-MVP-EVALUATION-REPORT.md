@@ -89,9 +89,9 @@ Findings:
 - **Process isolation is environment-level only.** On a developer machine every process runs as the same OS user and can read `.env`. Production needs separate service accounts and a secret store.
 - **Open security items (tracked, not fixed):** VER-P8-CISO-003 (no hash-chained audit log; PILOT-003: denied audit rows name `control-plane`, not the human principal), CISO-005 (weak event hash chain), CISO-007 (image pinned by tag), CISO-008 (defence in depth, including the Command Center's missing CSP and `frame-ancestors`).
 - **PILOT-002 (open).** On Windows, hard-killing the `sscorps start` supervisor leaves its children running. Ctrl+C stops everything; a killed supervisor does not. A job-object or PID-file cleanup is needed before an unattended pilot.
-- **Licences.** 3 MPL-2.0 build-time exceptions are pending a `CLO` decision (VER-P8-CLO-001); the AI does not record it.
-- **Governance.** `VER-P6-011` (may the Human CEO clear or release an office gate?) is open for a Human CEO / ADR decision. The pilot ran the current rule: the Human CEO cannot.
-- **Prior milestones (VER-P8-CQO-007).** `M5` has an independent "ready" verdict (SSC-VAL-P6-003) but no recorded Human CEO decision. Its round-3 fixes in `1460a75` were not independently verified until §6 below. `M6` (Command Center) has never had its own review or approval. An `M7` decision does not approve `M4`, `M5` or `M6`.
+- **Licences.** The MPL-2.0 build-time and dev-time exceptions (VER-P8-CLO-001) were accepted by `CLO` on 2026-12-19. The Human CEO made that decision acting as `CLO` (SSC-VAL-P9-002 D5). The licence gate now reports PASS. The outbound licence is still open.
+- **Governance.** `VER-P6-011` (may the Human CEO clear or release an office gate?) was ruled by the Human CEO on 2026-12-19: the CEO may clear an office gate. That ruling is not in force until `CISO`, `CLO` and `CQO` give assurance (SSC-VAL-P9-002 D4, proposed `ADR-ARC-015`). The pilot ran the current rule: the Human CEO cannot.
+- **Prior milestones (VER-P8-CQO-007).** `M5` has an independent "ready" verdict (SSC-VAL-P6-003) but no recorded Human CEO decision. Its round-3 fixes in `1460a75` were not independently verified until §6 below. `M6` (Command Center) has never had its own review or approval. An `M7` decision does not approve `M4`, `M5` or `M6`. *Update 2026-12-19:* the Human CEO approved `M4`, `M5` and `M6` (SSC-VAL-P9-002 D1).
 
 ## 6. Independent audit (CQO, CISO, CLO)
 
@@ -138,6 +138,6 @@ The verifier recommended "not ready" for three reasons: VER-P8R-001, this stale 
 
 1. A fresh-context check of the maker responses above.
 2. The `CQO` and `CISO` offices confirm their conditions are closed, or keep their holds.
-3. The `CLO` office records the MPL-2.0 decision (VER-P8-CLO-001). The AI does not record it.
+3. ~~The `CLO` office records the MPL-2.0 decision (VER-P8-CLO-001).~~ Done on 2026-12-19 by the Human CEO acting as `CLO` (SSC-VAL-P9-002 D5).
 
 `M7` is a `Tier 4` decision for the Human CEO. Nothing here approves it.

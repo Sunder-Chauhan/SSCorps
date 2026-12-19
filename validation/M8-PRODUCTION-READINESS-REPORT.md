@@ -61,11 +61,11 @@ Each item says who must act. "Code" items can be built in a later phase once aut
 | 5 | Tamper-evident audit log with real principals (VER-P8-CISO-003, CISO-005, PILOT-003). | Code, then CISO |
 | 6 | PERF-P8-001: the RLS policy rewrite for vector search at scale, under CISO review (SSC-VAL-P8-003 §4). | Code, then CISO + ADR |
 | 7 | Privacy: data schema, redaction and counsel review before any real personal data (VER-P8-CLO-008). DRAFT PENDING QUALIFIED HUMAN LEGAL COUNSEL REVIEW. | CLO + counsel |
-| 8 | MPL-2.0 exceptions decision (CLO-001) and outbound licence (CLO-005..007). | CLO office, Human CEO |
-| 9 | Governance decision VER-P6-011 (may the Human CEO clear an office gate?) and an ADR. | Human CEO |
+| 8 | Outbound licence (CLO-005..007). The MPL-2.0 exceptions (CLO-001) were accepted on 2026-12-19 (SSC-VAL-P9-002 D5). | CLO office, Human CEO |
+| 9 | VER-P6-011 was ruled by the Human CEO on 2026-12-19 (the CEO may clear an office gate). Proposed `ADR-ARC-015` still awaits `CISO`/`CLO`/`CQO` assurance, and the PDP is unchanged (SSC-VAL-P9-002 D4). | CISO, CLO, CQO |
 | 10 | Defence in depth (VER-P8-CISO-008): CSP and `frame-ancestors`, session `kind`/`aud`, credential `jti`, image digest pin (CISO-007). | Code, then CISO |
 | 11 | PILOT-002 supervisor cleanup; real connectors (all effects are sandbox-only today); deployment target and backups. | Code + Human CEO |
-| 12 | Milestone decisions: `M4`, `M5`, `M6` and `M7` have no recorded Human CEO approval (VER-P8-CQO-007). | Human CEO |
+| 12 | Milestone decisions: `M4`–`M6` were approved on 2026-12-19. `M7` and `M8` approvals are conditional on the fresh-context re-verification (SSC-VAL-P9-002 D1, D2). | Human CEO |
 
 ## 5. Expansion plan (proposed, not started)
 

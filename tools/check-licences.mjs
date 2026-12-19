@@ -8,11 +8,11 @@ const ALLOW = new Set([
   'CC0-1.0', 'CC-BY-4.0', 'Python-2.0', 'Unlicense', 'PSF-2.0', 'Zlib',
 ]);
 // Exceptions: package-name prefix -> the exact licence it is excepted for. An exception never widens to
-// another licence. Status PENDING CLO REVIEW (architecture/DEPENDENCY-REGISTER.md §3): while any exception is
+// another licence. Status per architecture/DEPENDENCY-REGISTER.md §3 (PENDING_CLO or ACCEPTED_CLO): while any exception is
 // pending, the gate reports CONDITIONAL, never PASS — a maker cannot clear a CLO decision.
 const EXCEPTIONS = [
-  { prefix: 'lightningcss', licence: 'MPL-2.0', status: 'PENDING_CLO', reason: 'build-only via vite (all platform binaries); unmodified' },
-  { prefix: 'postcss-values-parser', licence: 'MPL-2.0', status: 'PENDING_CLO', reason: 'dev-only via madge; unmodified' },
+  { prefix: 'lightningcss', licence: 'MPL-2.0', status: 'ACCEPTED_CLO', reason: 'CLO 2026-12-19 (SSC-VAL-P9-002 D5); build-only via vite (all platform binaries); unmodified' },
+  { prefix: 'postcss-values-parser', licence: 'MPL-2.0', status: 'ACCEPTED_CLO', reason: 'CLO 2026-12-19 (SSC-VAL-P9-002 D5); dev-only via madge; unmodified' },
 ];
 const exceptionFor = (name, licence) => EXCEPTIONS.find((e) => (name === e.prefix || name.startsWith(e.prefix + '-')) && licence === e.licence);
 const usedExceptions = new Set();

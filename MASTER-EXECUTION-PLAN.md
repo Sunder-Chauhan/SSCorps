@@ -101,11 +101,11 @@ SSCorps must be:
 | `M1` | Foundation & Governance | Constitution v1.1 + all 6 Phase 0 governance docs ratified and consistent |
 | `M2` | Open-Source Research | 32 repositories across 7 categories deeply audited with REUSE/ADAPT/BUILD/REJECT + primary license/CVE verification (Merged via [PR #1](https://github.com/Sunder-Chauhan/SSCorps/pull/1)) |
 | `M3` | System Architecture | Knowledge, Memory/Recovery, Technical, and Security architectures documented |
-| `M4` | Repo & CI Foundation | Runtime/integration scaffolding, CI gates, and tool adapters established |
-| `M5` | Core Company OS MVP | Orchestration, delegation, persistent checkpoint recovery, and independent verifier working |
-| `M6` | Command Center | Human monitoring, approval queues, AI CEO chat, and emergency controls operational |
-| `M7` | Independent Audit | Functional, security, isolation, recovery, and anti-hallucination benchmarks passed |
-| `M8` | Pilot & Packaging | End-to-end pilot delivered and reusable installable packaging validated |
+| `M4` | Repo & CI Foundation | Runtime/integration scaffolding, CI gates, and tool adapters established. **Human CEO approved 2026-12-19** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D1) |
+| `M5` | Core Company OS MVP | Orchestration, delegation, persistent checkpoint recovery, and independent verifier working. **Human CEO approved 2026-12-19** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D1) |
+| `M6` | Command Center | Human monitoring, approval queues, AI CEO chat, and emergency controls operational. **Human CEO approved 2026-12-19** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D1) |
+| `M7` | Independent Audit | Functional, security, isolation, recovery, and anti-hallucination benchmarks passed. Human CEO approval **conditional** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D2) |
+| `M8` | Pilot & Packaging | End-to-end pilot delivered and reusable installable packaging validated. Human CEO approval **conditional** ([SSC-VAL-P9-002](validation/HUMAN-CEO-DECISIONS-2026-12-19.md) D2) |
 
 ---
 

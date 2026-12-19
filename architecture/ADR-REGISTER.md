@@ -26,6 +26,7 @@
 | `ADR-ARC-012` | Local-first Compose; cloud containers; Kubernetes only for sandbox scale | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `COO` + `CISO` |
 | `ADR-ARC-013` | Native policy decision point behind `PolicyAdapter` | Accepted (Human CEO M3, 2026-12-18) | `CISO` + `CTO` |
 | `ADR-ARC-014` | JSON Schema as the single source of wire contracts | Accepted (Human CEO M3, 2026-12-18) | `CTO` + `CQO` |
+| `ADR-ARC-015` | Human CEO may also clear or release an office gate (`VER-P6-011`) | Proposed: ratified by the Human CEO on 2026-12-19 (`SSC-VAL-P9-002` D4), awaiting `CISO` + `CLO` + `CQO` assurance; PDP unchanged | Human CEO + `CISO` + `CLO` + `CQO` |
 
 Every ADR below records context, options, decision, rationale, trade-offs, and security and licensing implications. "Proposed" becomes "Accepted" only after the listed review authority and the Human CEO `M3` decision are recorded.
 

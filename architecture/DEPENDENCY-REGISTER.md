@@ -3,7 +3,7 @@
 **Document ID:** SSC-ARC-006  
 **Version:** 1.0  
 **Date:** 2026-12-18  
-**Status:** Maker draft — pending senior review, independent verification and assurance gate (Phase 5 / `M4`, not approved). §3 exceptions pending `CLO` review.  
+**Status:** Maker draft — pending senior review, independent verification and assurance gate (Phase 5 / `M4`, not approved). §3 exceptions accepted by `CLO` on 2026-12-19 (`SSC-VAL-P9-002` D5).  
 **Enforced by:** `pnpm licences` ([tools/check-licences.mjs](../tools/check-licences.mjs)), run in CI on every pull request.
 
 This register applies the licence rules of the open-source research ([SSC-RES-001](../research/README.md)) to the code dependencies that Phase 5 introduces. Every direct dependency was checked against registry metadata (`npm view <pkg> license`, PyPI JSON API) on 2026-12-18 before installation. Versions are pinned exactly.
@@ -57,14 +57,16 @@ The control plane HTTP layer uses `node:http` and capability tokens use `node:cr
 | `actions/checkout`, `actions/setup-node`, `pnpm/action-setup`, `astral-sh/setup-uv` | pinned by commit SHA | MIT | CI setup |
 | `pgvector/pgvector:pg17` image | 17 | PostgreSQL Licence + pgvector PostgreSQL Licence | Local and CI database |
 
-## 3. Exceptions (pending `CLO` review)
+## 3. Exceptions (accepted by `CLO`, 2026-12-19)
+
+`CLO` decision (`SSC-VAL-P9-002` D5, made by the Human CEO acting as `CLO`): both exceptions are accepted for use unmodified, at build time or dev time only, never shipped. Any change to that use (modification, bundling into a shipped artifact) needs a new `CLO` decision. This is not advice from qualified legal counsel.
 
 | Package | Licence | Pulled in by | Use | Maker assessment |
 |---|---|---|---|---|
 | `lightningcss` and every platform binary `lightningcss-*` (e.g. `-win32-x64-msvc`, `-linux-x64-gnu`) | MPL-2.0 | `vite` | Build-time CSS processing | Used unmodified, build-time only, not shipped inside SSCorps artifacts. MPL-2.0 obligations attach to modified MPL files only. |
 | `postcss-values-parser` | MPL-2.0 | `madge` | Dev-time circular-import scan | Used unmodified, dev-time only, never shipped. |
 
-Each exception is bound to its package-name prefix **and** to MPL-2.0 exactly, so it can never cover a different licence. While any exception is pending, the gate reports **`CONDITIONAL`**, not `PASS`: CI can run, but the licence position is not cleared, and no milestone that relies on these packages can be put forward as licence-clean until `CLO` records a decision. A maker cannot clear a `CLO` decision: if `CLO` rejects an exception, remove it from the gate. The build will then fail until the dependency is replaced (for example, a Vite configuration without `lightningcss`, or a different cycle checker).
+Each exception is bound to its package-name prefix **and** to MPL-2.0 exactly, so it can never cover a different licence. While any exception is pending (`PENDING_CLO`), the gate reports **`CONDITIONAL`**, not `PASS`: CI can run, but the licence position is not cleared, and no milestone that relies on these packages can be put forward as licence-clean until `CLO` records a decision. A maker cannot clear a `CLO` decision: if `CLO` rejects an exception, remove it from the gate. The build will then fail until the dependency is replaced (for example, a Vite configuration without `lightningcss`, or a different cycle checker).
 
 ## 4. Transitive totals (2026-12-18)
 
