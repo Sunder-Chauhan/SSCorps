@@ -23,7 +23,7 @@ from typing import Any
 import anthropic
 from pydantic import ValidationError
 
-from .anthropic_provider import BudgetTooSmallError
+from .anthropic_provider import BilledFailure, BudgetTooSmallError, OutcomeUnknown
 from .canonical import canonical_json, verify_token_signature
 from .db import Scope, Tx, connect, scoped
 from .generated import CapabilityToken
@@ -200,9 +200,30 @@ class Gateway:
                 )
             return result
         except Exception as e:
+            # Money spent on a failed call is still spent. A billed failure is charged its real cost; a lost
+            # answer is charged the whole reservation (the most it can have cost). Only a call that certainly
+            # cost nothing gives the reservation back.
+            charged: tuple[str, int, int, Decimal] | None = None
+            if isinstance(e, BilledFailure):
+                c = e.completion
+                charged = (c.model_id, c.input_tokens, c.output_tokens, self.provider.cost(c))
+            elif isinstance(e, OutcomeUnknown):
+                charged = (getattr(self.provider, "model_id", "unknown"), 0, 0, RESERVATION)
             with self.lock, scoped(self.con, scope) as tx:
-                tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
-                       r=str(RESERVATION), p=project)
+                if charged is None:
+                    tx.run("UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric), 0) WHERE project_id = cast(:p as uuid)",
+                           r=str(RESERVATION), p=project)
+                else:
+                    model_id, tokens_in, tokens_out, cost = charged
+                    tx.run(
+                        """INSERT INTO finops.usage_record (tenant_id, project_id, task_id, employee_id, model_id, input_tokens,
+                           output_tokens, cost, latency_ms) VALUES (cast(:t as uuid), cast(:p as uuid),
+                           (SELECT id FROM work.task WHERE id = cast(:task as uuid)), :e, :m, :i, :o, :c, 0)""",
+                        t=self.cfg.tenant_id, p=project, task=claims["task_id"], e=claims["sub"], m=model_id,
+                        i=tokens_in, o=tokens_out, c=str(cost),
+                    )
+                    tx.run("""UPDATE finops.budget SET spent = greatest(spent - cast(:r as numeric) + cast(:c as numeric), 0)
+                              WHERE project_id = cast(:p as uuid)""", r=str(RESERVATION), c=str(cost), p=project)
                 tx.run("DELETE FROM exec.idempotency_key WHERE tenant_id = cast(:t as uuid) AND scope = :s AND key = :k",
                        t=self.cfg.tenant_id, s=replay_scope, k=key)
             if isinstance(e, BudgetTooSmallError):

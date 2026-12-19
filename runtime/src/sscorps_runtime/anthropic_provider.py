@@ -8,7 +8,10 @@ Cost is bounded *before* the call, never discovered after it (VER-P8-CISO-004):
   3. if fewer than MIN_OUTPUT_TOKENS fit, refuse without calling the model.
 count_tokens is an estimate, so the bound adds a 5% + 32 token margin on input. Server-side refusal
 fallbacks are deliberately off: a declined attempt is billed as well as the rescue, which could double
-the output cost and break the bound. A refusal fails the call; the reservation is released.
+the output cost and break the bound. A refusal or a truncated structured answer fails the call, but it
+was billed: BilledFailure carries the usage so the gateway charges it. The SDK never retries (a lost
+answer may already be billed); a timeout or dropped connection after sending is OutcomeUnknown and the
+gateway charges the whole reservation, the most the call could have cost.
 
 The provider is off unless the gateway's secret store holds ANTHROPIC_API_KEY. Spend needs
 separate Human CEO authorisation; this module only makes it impossible to exceed a reservation.
@@ -103,6 +106,18 @@ class BudgetTooSmallError(Exception):
     """The reservation cannot pay for the prompt plus a useful answer; no call was made."""
 
 
+class BilledFailure(RuntimeError):
+    """The call was made and billed, but its answer is unusable (refused, or structured output cut off)."""
+
+    def __init__(self, message: str, completion: Completion) -> None:
+        super().__init__(message)
+        self.completion = completion
+
+
+class OutcomeUnknown(RuntimeError):
+    """The request was sent but no answer arrived (timeout, dropped connection): it may have been billed."""
+
+
 def output_token_limit(input_tokens: int, max_cost: Decimal, price: Price) -> int:
     """Largest max_tokens such that input_tokens*in + max_tokens*out <= max_cost (never rounds up)."""
     remaining = max_cost - price.input_per_token * input_bound(input_tokens)
@@ -126,7 +141,7 @@ class AnthropicProvider:
             raise ValueError(f"no price on record for {model_id}; refusing to run an unbounded model")
         self.model_id = model_id
         self.price = PRICES[model_id]
-        self.client = client or anthropic.Anthropic(api_key=api_key, max_retries=2, timeout=120.0)
+        self.client = client or anthropic.Anthropic(api_key=api_key, max_retries=0, timeout=120.0)
 
     def cost(self, out: Completion) -> Decimal:
         return self.price.input_per_token * out.input_tokens + self.price.output_per_token * out.output_tokens
@@ -144,10 +159,14 @@ class AnthropicProvider:
         }
         if purpose in SCHEMAS:
             request["output_config"]["format"] = {"type": "json_schema", "schema": SCHEMAS[purpose]}
-        response = self.client.messages.create(**request)
-        if response.stop_reason == "refusal":
-            raise RuntimeError("model declined the request")
+        try:
+            response = self.client.messages.create(**request)
+        except (anthropic.APITimeoutError, anthropic.APIConnectionError) as e:
+            raise OutcomeUnknown(type(e).__name__) from e
         text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text")
+        done = Completion(response.model, text, response.usage.input_tokens, response.usage.output_tokens)
+        if response.stop_reason == "refusal":
+            raise BilledFailure("model declined the request", done)
         if response.stop_reason == "max_tokens" and purpose in SCHEMAS:
-            raise RuntimeError("structured output truncated by the budget cap")
-        return Completion(response.model, text, response.usage.input_tokens, response.usage.output_tokens)
+            raise BilledFailure("structured output truncated by the budget cap", done)
+        return done

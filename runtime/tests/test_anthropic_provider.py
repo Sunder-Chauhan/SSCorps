@@ -11,7 +11,9 @@ from sscorps_runtime.anthropic_provider import (
     MIN_OUTPUT_TOKENS,
     PRICES,
     AnthropicProvider,
+    BilledFailure,
     BudgetTooSmallError,
+    OutcomeUnknown,
     input_bound,
     output_token_limit,
     worst_case_cost,
@@ -67,11 +69,27 @@ def test_prompt_too_large_for_reservation_is_refused_without_a_call() -> None:
     assert fake.requests == []
 
 
-def test_refusal_and_truncated_json_fail() -> None:
-    with pytest.raises(RuntimeError):
-        provider(FakeMessages(counted=10, stop="refusal")).generate("step", {}, RESERVATION)
-    with pytest.raises(RuntimeError):
-        provider(FakeMessages(counted=10, stop="max_tokens")).generate("plan", {}, RESERVATION)
+def test_refusal_and_truncated_json_fail_but_carry_the_billed_usage() -> None:
+    for stop, purpose in [("refusal", "step"), ("max_tokens", "plan")]:
+        with pytest.raises(BilledFailure) as info:
+            provider(FakeMessages(counted=10, billed_out=40, stop=stop)).generate(purpose, {}, RESERVATION)
+        assert info.value.completion.output_tokens == 40  # the gateway charges this, not zero
+
+
+def test_lost_answer_is_outcome_unknown_and_never_retried() -> None:
+    import anthropic
+    import httpx2
+
+    class Lost(FakeMessages):
+        def create(self, **kw):
+            self.requests.append(kw)
+            raise anthropic.APITimeoutError(request=httpx2.Request("POST", "https://example.invalid"))
+
+    fake = Lost(counted=10)
+    with pytest.raises(OutcomeUnknown):
+        provider(fake).generate("step", {}, RESERVATION)
+    assert len(fake.requests) == 1
+    assert AnthropicProvider("test-key").client.max_retries == 0
 
 
 def test_unpriced_model_is_rejected() -> None:
