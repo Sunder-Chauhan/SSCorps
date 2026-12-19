@@ -35,6 +35,8 @@ export async function api<T = Row>(method: 'GET' | 'POST', path: string, body?: 
 }
 
 const STEP_UP_MS = 5 * 60 * 1000;
+// Only these roles mean anything to SSCorps; an IdP's own defaults (offline_access, ...) are not shown.
+const SSCORPS_ROLES = new Set(['human_ceo', 'human_admin', 'developer', 'ciso', 'clo', 'cqo']);
 const b64urlJson = <T>(part: string): T => JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as T;
 
 /**
@@ -47,7 +49,7 @@ export function whoAmI(token: string, now = Date.now()): { id: string; roles: st
     if (parts.length === 3) {
       const c = b64urlJson<{ sub: string; exp: number; auth_time?: number; preferred_username?: string; realm_access?: { roles?: string[] } }>(parts[1] ?? '');
       if (c.exp * 1000 <= now) return null;
-      return { id: c.preferred_username ?? c.sub, roles: c.realm_access?.roles ?? [], stepUpFresh: typeof c.auth_time === 'number' && now - c.auth_time * 1000 <= STEP_UP_MS };
+      return { id: c.preferred_username ?? c.sub, roles: (c.realm_access?.roles ?? []).filter((r) => SSCORPS_ROLES.has(r)), stepUpFresh: typeof c.auth_time === 'number' && now - c.auth_time * 1000 <= STEP_UP_MS };
     }
     const claims = b64urlJson<{ sub: string; roles: string[]; exp: number; step_up_at?: number }>(parts[0] ?? '');
     if (claims.exp * 1000 <= now) return null;

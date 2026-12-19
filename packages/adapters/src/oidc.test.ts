@@ -56,6 +56,13 @@ describe('OidcIdentityAdapter (D8)', () => {
     const p = await adapter().verify(token({ auth_time: t - 3600 }), now);
     expect(p && hasFreshStepUp(p, now)).toBe(false);
   });
+  it('accepts concurrent first requests while the keys are still being fetched', async () => {
+    const calls = { n: 0 };
+    const idp = adapter(calls);
+    const results = await Promise.all(Array.from({ length: 5 }, () => idp.verify(token({}), now)));
+    expect(results.every((p) => p?.id === 'oidc:u-1')).toBe(true);
+    expect(calls.n).toBe(2); // one discovery + one JWKS fetch for all five
+  });
   it('refetches keys at most once a minute for an unknown kid, and fails closed', async () => {
     const calls = { n: 0 };
     const idp = adapter(calls);

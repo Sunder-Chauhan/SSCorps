@@ -62,7 +62,13 @@ export default defineConfig({
   plugins: [react(), thirdPartyNotices(), exitWithSupervisor()],
   server: {
     host: '127.0.0.1', port: 5173,
-    headers: { 'content-security-policy': CONTENT_SECURITY_POLICY.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"), 'x-frame-options': 'DENY' },
+    // Dev only: Vite injects its client script and the CSS as inline elements. The built app (preview and
+    // production) gets the strict policy, with the stylesheet as a file.
+    headers: {
+      'content-security-policy': CONTENT_SECURITY_POLICY.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")
+        .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'"),
+      'x-frame-options': 'DENY',
+    },
     proxy: { '/v1': 'http://127.0.0.1:8787', '/health': 'http://127.0.0.1:8787' },
   },
   preview: { headers: { 'content-security-policy': CONTENT_SECURITY_POLICY, 'x-frame-options': 'DENY' } },

@@ -35,6 +35,8 @@ export class OidcIdentityAdapter implements IdentityAdapter {
   private readonly fetcher: typeof fetch;
   private keys = new Map<string, KeyObject>();
   private fetchedAt = 0;
+  // One JWKS fetch at a time: requests that arrive while it runs wait for it instead of being refused.
+  private refreshing: Promise<void> | undefined;
 
   constructor(cfg: OidcConfig) {
     if (!/^https?:\/\//.test(cfg.issuer)) throw new Error('OIDC issuer must be an http(s) URL');
@@ -70,8 +72,17 @@ export class OidcIdentityAdapter implements IdentityAdapter {
   /** The signing key for `kid`; the JWKS is refetched at most once a minute (key rotation). */
   private async key(kid: string, now: Date): Promise<KeyObject | undefined> {
     const known = this.keys.get(kid);
-    if (known || now.getTime() - this.fetchedAt < 60_000) return known;
-    this.fetchedAt = now.getTime();
+    if (known) return known;
+    if (!this.refreshing) {
+      if (now.getTime() - this.fetchedAt < 60_000) return undefined;
+      this.fetchedAt = now.getTime();
+      this.refreshing = this.refresh().finally(() => { this.refreshing = undefined; });
+    }
+    await this.refreshing;
+    return this.keys.get(kid);
+  }
+
+  private async refresh(): Promise<void> {
     try {
       const jwksUri = this.cfg.jwksUri ?? (await this.json<{ jwks_uri: string }>(`${this.cfg.issuer}/.well-known/openid-configuration`)).jwks_uri;
       const { keys } = await this.json<{ keys: Jwk[] }>(jwksUri);
@@ -82,9 +93,8 @@ export class OidcIdentityAdapter implements IdentityAdapter {
       }
       this.keys = next;
     } catch {
-      return undefined; // fail closed: an unreachable IdP authenticates nobody
+      // fail closed: an unreachable IdP authenticates nobody (the old keys, if any, stay)
     }
-    return this.keys.get(kid);
   }
 
   private async json<T>(url: string): Promise<T> {

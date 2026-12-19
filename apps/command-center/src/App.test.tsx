@@ -116,7 +116,7 @@ describe('Command Center (local development sign-in)', () => {
 });
 
 describe('Command Center (OIDC sign-in, D8)', () => {
-  const ISSUER = 'http://127.0.0.1:8080/realms/sscorps';
+  const ISSUER = 'http://127.0.0.1:18080/realms/sscorps';
   const discovery = { body: { authorization_endpoint: `${ISSUER}/auth`, token_endpoint: `${ISSUER}/token` } };
   const oidcConfig = { body: { mode: 'oidc', issuer: ISSUER, client_id: 'sscorps-command-center' } };
 
@@ -139,7 +139,7 @@ describe('Command Center (OIDC sign-in, D8)', () => {
   it('redeems the code with the verifier, removes it from the URL, and signs in', async () => {
     sessionStorage.setItem('sscorps.pkce', JSON.stringify({ verifier: 'v'.repeat(43), state: 'st-1' }));
     history.replaceState(null, '', '/?code=abc&state=st-1');
-    const access = `${b64u({ alg: 'RS256' })}.${b64u({ sub: 'u1', preferred_username: 'chauhan', exp: exp(), auth_time: Math.floor(Date.now() / 1000), realm_access: { roles: ['human_ceo'] } })}.sig`;
+    const access = `${b64u({ alg: 'RS256' })}.${b64u({ sub: 'u1', preferred_username: 'chauhan', exp: exp(), auth_time: Math.floor(Date.now() / 1000), realm_access: { roles: ['human_ceo', 'offline_access', 'default-roles-sscorps'] } })}.sig`;
     scriptFetch({
       '/v1/auth/config': oidcConfig,
       [`${ISSUER}/.well-known/openid-configuration`]: discovery,
@@ -150,7 +150,7 @@ describe('Command Center (OIDC sign-in, D8)', () => {
     expect(Object.fromEntries(form)).toMatchObject({ grant_type: 'authorization_code', code: 'abc', code_verifier: 'v'.repeat(43), client_id: 'sscorps-command-center' });
     expect(location.search).toBe('');
     expect(sessionStorage.getItem('sscorps.pkce')).toBeNull();
-    expect(container.querySelector('.who')?.textContent).toContain('chauhan · human_ceo');
+    expect(container.querySelector('.who')?.textContent).toContain('chauhan · human_ceo ·'); // IdP default roles not shown
   });
 
   it('refuses a callback whose state does not match, without calling the token endpoint', async () => {
